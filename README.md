@@ -24,13 +24,13 @@ Permite registrar asistencia y calificaciones técnicas en tiempo real desde la 
 |---|---|---|
 | **Dashboard operativo** | `/` | KPIs del club, próxima sesión en pista, préstamos activos y alertas de pendientes (filtrados según rol RBAC). |
 | **Evaluación en pista** | `/pista/` | Grilla táctil en vivo (`Presente`, `Atraso`, `Ausente`, `Justificado`), notas `1–10` en Frenado/Pase/Tiro, observaciones privadas, alertas de autorización y **cola local en `localStorage`** ante pérdida de señal. |
-| **Calendario** | `/calendario/` | Vistas Mensual, Semanal y Listado; programación individual o **repetición semanal (1 a 12 semanas)**; cancelación conservando historial. |
-| **Plantilla e historial** | `/jugadores/` | Registro con validación chilena **RUT Módulo 11**, historial con gráfico interactivo, atajo a PDF mensual, creación/reset de clave de portal y exportación CSV segura. |
+| **Calendario** | `/calendario/` | Vistas Mensual, Semanal y Listado; programación individual o **repetición semanal (1 a 12 semanas)**; filtros por estado/período/categoría; cancelación conservando historial y **eliminación segura solo de clases programadas sin evaluaciones**. |
+| **Plantilla e historial** | `/jugadores/` | Registro con validación chilena **RUT Módulo 11**, filtro por estado de cuenta, historial con gráfico interactivo, atajo a PDF mensual, creación/reset de clave de portal y exportación CSV segura. |
 | **Portal del deportista** | `/` *(alumno)* | Resumen personal, evolución técnica, próximos entrenamientos, préstamos de equipamiento vigentes, estado de autorización, rutinas y carga de justificativos (sin acceso a `observacion_privada`). |
-| **Justificativos y Autorizaciones** | `/justificativos/`, `/autorizaciones/` | Acceso exclusivo para `Entrenador` y `Administrador`. Archivos PDF/JPG hasta **4 MB**, huella **SHA-256**, IP de registro en autorizaciones y trazabilidad de revisor. |
-| **Inventario del club** | `/inventario/` | Búsqueda por código/equipo/deportista, registro de préstamos únicos activos y devolución con actualización de conservación (`Bueno`, `Desgastado`, `En reparación`). |
-| **Reportes y Auditoría** | `/reportes/`, `/auditoria/` | Descarga mensual en PDF (ReportLab) y CSV sin observaciones privadas ni ceros por ausencia, más bitácora de auditoría. |
-| **Equipo técnico (RBAC)** | `/equipo-tecnico/` | Alta de cuentas técnicas, cambio de rol (`Administrador`, `Entrenador`, `Asistente`), activación/desactivación y restablecimiento de clave para administradores. |
+| **Justificativos y Autorizaciones** | `/justificativos/`, `/autorizaciones/` | Acceso exclusivo para `Entrenador` y `Administrador`. Archivos PDF/JPG hasta **4 MB**, huella **SHA-256**, IP de registro, filtros por categoría/fechas e inmutabilidad de justificativos cerrados. |
+| **Inventario del club** | `/inventario/` | Búsqueda por código/equipo/deportista, filtros por conservación y disponibilidad, préstamos únicos activos y devolución con actualización de estado (`Bueno`, `Desgastado`, `En reparación`). |
+| **Reportes y Auditoría** | `/reportes/`, `/auditoria/` | Descarga mensual en PDF (ReportLab) y CSV sin observaciones privadas ni ceros por ausencia, más bitácora de auditoría filtrable por fechas y usuario. |
+| **Equipo técnico (RBAC)** | `/equipo-tecnico/` | Alta de cuentas técnicas, cambio de rol (`Administrador`, `Entrenador`, `Asistente`), activación/desactivación, restablecimiento de clave y **eliminación segura de cuentas** conservando historial deportivo. |
 
 ---
 
@@ -91,8 +91,6 @@ Para auditar cabeceras HTTP y disponibilidad GET de solo lectura sobre el sitio 
 ```powershell
 .\.venv\Scripts\python.exe scripts\prueba_estres.py
 ```
-
----
 
 ---
 
