@@ -40,13 +40,18 @@
     ctx.scale(2, 2);
 
     const w = canvas.clientWidth;
+    const cs = window.getComputedStyle(document.documentElement);
+    const mutedColor = cs.getPropertyValue('--muted').trim() || '#64748b';
+    const lineColor = cs.getPropertyValue('--line').trim() || '#e2e8f0';
+    const surfaceColor = cs.getPropertyValue('--surface').trim() || '#ffffff';
+
     ctx.font = '12px system-ui';
-    ctx.fillStyle = '#64748b';
+    ctx.fillStyle = mutedColor;
 
     for (let n = 1; n <= 10; n++) {
       const y = 220 - (n - 1) * 21;
       ctx.fillText(n, 4, y + 4);
-      ctx.strokeStyle = '#e2e8f0';
+      ctx.strokeStyle = lineColor;
       ctx.lineWidth = 1;
       ctx.beginPath();
       ctx.moveTo(26, y);
@@ -56,7 +61,7 @@
 
     if (activeIndex !== null && data[activeIndex]) {
       const hx = xFor(activeIndex, w);
-      ctx.strokeStyle = '#94a3b8';
+      ctx.strokeStyle = mutedColor;
       ctx.lineWidth = 1;
       ctx.setLineDash([4, 4]);
       ctx.beginPath();
@@ -97,7 +102,7 @@
         const x = xFor(i, w);
         const y = 220 - (d[key] - 1) * 21;
         const isActive = i === activeIndex;
-        ctx.fillStyle = '#ffffff';
+        ctx.fillStyle = surfaceColor;
         ctx.beginPath();
         ctx.arc(x, y, isActive ? 7 : 5, 0, Math.PI * 2);
         ctx.fill();
@@ -108,7 +113,7 @@
       });
     });
 
-    ctx.fillStyle = '#64748b';
+    ctx.fillStyle = mutedColor;
     if (data.length === 1) {
       ctx.fillText(data[0].fecha, Math.max(24, xFor(0, w) - 34), 250);
     } else if (data.length > 1) {
@@ -175,4 +180,5 @@
   updateHoverText(null);
   draw();
   window.addEventListener('resize', draw);
+  window.addEventListener('cdh:theme-change', draw);
 })();

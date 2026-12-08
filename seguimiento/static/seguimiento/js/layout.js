@@ -187,4 +187,99 @@
       }
     });
   });
+
+  // Panel de diseño y temas (persistido en localStorage)
+  const PREFS_KEY = 'cdh_ui_prefs';
+  const DEFAULT_PREFS = { theme: 'light', density: 'comfortable', font: 'normal', layout: 'default' };
+  const THEME_COLORS = { light: '#0c2d57', huachipato: '#07254d', dark: '#0b1322', contrast: '#000000' };
+  const panel = document.getElementById('appearance-panel');
+  const toggleButtons = [...document.querySelectorAll('[data-appearance-toggle]')];
+
+  function loadPrefs() {
+    try {
+      const parsed = JSON.parse(window.localStorage.getItem(PREFS_KEY) || '{}');
+      return {
+        theme: ['light', 'dark', 'huachipato', 'contrast'].includes(parsed.theme) ? parsed.theme : DEFAULT_PREFS.theme,
+        density: ['comfortable', 'compact'].includes(parsed.density) ? parsed.density : DEFAULT_PREFS.density,
+        font: ['normal', 'large'].includes(parsed.font) ? parsed.font : DEFAULT_PREFS.font,
+        layout: ['default', 'rail'].includes(parsed.layout) ? parsed.layout : DEFAULT_PREFS.layout,
+      };
+    } catch {
+      return { ...DEFAULT_PREFS };
+    }
+  }
+
+  function applyPrefs(prefs, save = true) {
+    const root = document.documentElement;
+    root.dataset.theme = prefs.theme;
+    root.dataset.density = prefs.density;
+    root.dataset.font = prefs.font;
+    root.dataset.layout = prefs.layout;
+
+    const metaTheme = document.querySelector('meta[name="theme-color"]');
+    if (metaTheme) metaTheme.setAttribute('content', THEME_COLORS[prefs.theme] || '#0c2d57');
+
+    if (panel) {
+      panel.querySelectorAll('[data-pref-key]').forEach((btn) => {
+        const key = btn.dataset.prefKey;
+        btn.setAttribute('aria-pressed', String(prefs[key] === btn.dataset.prefValue));
+      });
+    }
+
+    if (save) {
+      try {
+        window.localStorage.setItem(PREFS_KEY, JSON.stringify(prefs));
+      } catch {
+        // Ignorar storage bloqueado
+      }
+    }
+    window.dispatchEvent(new CustomEvent('cdh:theme-change', { detail: prefs }));
+  }
+
+  let currentPrefs = loadPrefs();
+  applyPrefs(currentPrefs, false);
+
+  if (panel && toggleButtons.length) {
+    function setPanelOpen(open) {
+      panel.hidden = !open;
+      toggleButtons.forEach((b) => b.setAttribute('aria-expanded', String(open)));
+      if (open) {
+        panel.querySelector('[data-pref-key]')?.focus();
+      }
+    }
+
+    toggleButtons.forEach((btn) => {
+      btn.addEventListener('click', (event) => {
+        event.stopPropagation();
+        setPanelOpen(panel.hidden);
+      });
+    });
+
+    panel.querySelector('[data-appearance-close]')?.addEventListener('click', () => setPanelOpen(false));
+
+    panel.querySelectorAll('[data-pref-key]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        currentPrefs = { ...currentPrefs, [btn.dataset.prefKey]: btn.dataset.prefValue };
+        applyPrefs(currentPrefs, true);
+      });
+    });
+
+    panel.querySelector('[data-pref-reset]')?.addEventListener('click', () => {
+      currentPrefs = { ...DEFAULT_PREFS };
+      applyPrefs(currentPrefs, true);
+    });
+
+    document.addEventListener('click', (event) => {
+      if (!panel.hidden && !panel.contains(event.target) && !event.target.closest('[data-appearance-toggle]')) {
+        setPanelOpen(false);
+      }
+    });
+
+    document.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape' && !panel.hidden) {
+        setPanelOpen(false);
+        toggleButtons[0]?.focus();
+      }
+    });
+  }
 })();

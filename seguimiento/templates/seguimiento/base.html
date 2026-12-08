@@ -8,6 +8,7 @@
   <title>CD Huachipato · Seguimiento deportivo</title>
   <link rel="icon" type="image/png" href="{% static 'seguimiento/img/huachipato-escudo.png' %}">
   <link rel="manifest" href="{% url 'manifest' %}">
+  <script src="{% static 'seguimiento/js/theme-init.js' %}"></script>
   <link rel="stylesheet" href="{% static 'seguimiento/css/styles.css' %}">
 </head>
 <body>
@@ -143,6 +144,10 @@
             <span class="topbar-date">{{ nav_today|date:"l d/m/Y" }} · Seguimiento deportivo</span>
           </div>
           <div class="topbar-actions">
+            <button type="button" class="button-secondary button-sm appearance-btn" data-appearance-toggle aria-expanded="false" aria-controls="appearance-panel">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="13.5" cy="6.5" r=".5" fill="currentColor"/><circle cx="17.5" cy="10.5" r=".5" fill="currentColor"/><circle cx="8.5" cy="7.5" r=".5" fill="currentColor"/><circle cx="6.5" cy="12.5" r=".5" fill="currentColor"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.9 0 1.6-.7 1.6-1.6 0-.4-.2-.8-.4-1.1-.3-.3-.4-.7-.4-1.1 0-.9.7-1.6 1.6-1.6H16c3.3 0 6-2.7 6-6 0-4.9-4.5-8.6-10-8.6z"/></svg>
+              <span>Apariencia</span>
+            </button>
             <a class="button button-sm" href="{% url 'pista' %}">Tomar asistencia</a>
           </div>
         </header>
@@ -158,6 +163,10 @@
         </div>
       </div>
       <div class="quick-actions">
+        <button type="button" class="button-secondary button-sm appearance-btn" data-appearance-toggle aria-expanded="false" aria-controls="appearance-panel">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="13.5" cy="6.5" r=".5" fill="currentColor"/><circle cx="17.5" cy="10.5" r=".5" fill="currentColor"/><circle cx="8.5" cy="7.5" r=".5" fill="currentColor"/><circle cx="6.5" cy="12.5" r=".5" fill="currentColor"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.9 0 1.6-.7 1.6-1.6 0-.4-.2-.8-.4-1.1-.3-.3-.4-.7-.4-1.1 0-.9.7-1.6 1.6-1.6H16c3.3 0 6-2.7 6-6 0-4.9-4.5-8.6-10-8.6z"/></svg>
+          <span>Apariencia</span>
+        </button>
         <a class="button button-secondary button-sm" href="{% url 'password_change' %}">Cambiar clave</a>
         <form method="post" action="{% url 'logout' %}">
           {% csrf_token %}
@@ -195,6 +204,65 @@
     </div>
   {% endif %}
   {% endblock %}
+
+  {% if user.is_authenticated %}
+    <aside class="appearance-panel" id="appearance-panel" role="dialog" aria-label="Opciones de diseño y temas" hidden>
+      <div class="appearance-panel-head">
+        <strong>Diseño y temas</strong>
+        <button type="button" class="appearance-close" data-appearance-close aria-label="Cerrar panel de apariencia">&times;</button>
+      </div>
+
+      <div class="appearance-section">
+        <span class="appearance-section-label">Tema de color</span>
+        <div class="theme-grid" role="group" aria-label="Seleccionar tema">
+          <button type="button" class="theme-option" data-pref-key="theme" data-pref-value="light" aria-pressed="true">
+            <span class="theme-swatch swatch-light" aria-hidden="true"></span>
+            <span>Claro</span>
+          </button>
+          <button type="button" class="theme-option" data-pref-key="theme" data-pref-value="huachipato" aria-pressed="false">
+            <span class="theme-swatch swatch-huachipato" aria-hidden="true"></span>
+            <span>Huachipato</span>
+          </button>
+          <button type="button" class="theme-option" data-pref-key="theme" data-pref-value="dark" aria-pressed="false">
+            <span class="theme-swatch swatch-dark" aria-hidden="true"></span>
+            <span>Oscuro</span>
+          </button>
+          <button type="button" class="theme-option" data-pref-key="theme" data-pref-value="contrast" aria-pressed="false">
+            <span class="theme-swatch swatch-contrast" aria-hidden="true"></span>
+            <span>Alto contraste</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="appearance-section">
+        <span class="appearance-section-label">Densidad de interfaz</span>
+        <div class="segmented-row" role="group" aria-label="Densidad de interfaz">
+          <button type="button" data-pref-key="density" data-pref-value="comfortable" aria-pressed="true">Cómoda</button>
+          <button type="button" data-pref-key="density" data-pref-value="compact" aria-pressed="false">Compacta</button>
+        </div>
+      </div>
+
+      <div class="appearance-section">
+        <span class="appearance-section-label">Tamaño de texto</span>
+        <div class="segmented-row" role="group" aria-label="Tamaño de texto">
+          <button type="button" data-pref-key="font" data-pref-value="normal" aria-pressed="true">Normal</button>
+          <button type="button" data-pref-key="font" data-pref-value="large" aria-pressed="false">Grande</button>
+        </div>
+      </div>
+
+      {% if user.is_staff %}
+        <div class="appearance-section">
+          <span class="appearance-section-label">Menú lateral (escritorio)</span>
+          <div class="segmented-row" role="group" aria-label="Ancho de menú lateral">
+            <button type="button" data-pref-key="layout" data-pref-value="default" aria-pressed="true">Clásico</button>
+            <button type="button" data-pref-key="layout" data-pref-value="rail" aria-pressed="false">Compacto</button>
+          </div>
+        </div>
+      {% endif %}
+
+      <button type="button" class="button-secondary button-sm appearance-reset" data-pref-reset>Restablecer diseño por defecto</button>
+    </aside>
+  {% endif %}
 
   <script src="{% static 'seguimiento/js/layout.js' %}" defer></script>
   {% block scripts %}{% endblock %}
