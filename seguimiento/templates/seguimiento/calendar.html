@@ -4,11 +4,12 @@
   <div class="page-header">
     <div>
       <h1>Calendario de entrenamientos</h1>
-      <p class="muted">Programa las clases y consulta su estado. {{ start }} a {{ end }}.</p>
+      <p class="muted">Programa las clases y consulta su estado · {{ start|date:'d/m/Y' }} al {{ end|date:'d/m/Y' }}.</p>
     </div>
     <div class="quick-actions">
       <a class="button" href="{% url 'programar_clase' %}">+ Programar clase</a>
       <a class="button button-secondary" href="?fecha={{ prev|date:'Y-m-d' }}&vista={{ vista }}&categoria={{ categoria }}&estado={{ request.GET.estado|urlencode }}">Anterior</a>
+      <a class="button button-secondary" href="?fecha={{ today|date:'Y-m-d' }}&vista={{ vista }}&categoria={{ categoria }}&estado={{ request.GET.estado|urlencode }}">Hoy</a>
       <a class="button button-secondary" href="?fecha={{ next|date:'Y-m-d' }}&vista={{ vista }}&categoria={{ categoria }}&estado={{ request.GET.estado|urlencode }}">Siguiente</a>
     </div>
   </div>
@@ -48,9 +49,9 @@
       <div class="calendar-grid">
         {% for week in grid %}
           {% for day, items, current in week %}
-            <section class="calendar-day {% if not current %}muted{% endif %}">
+            <section class="calendar-day {% if not current %}muted{% endif %} {% if day == today %}calendar-day-today{% endif %}">
               <div class="calendar-day-head">
-                <strong>{{ day|date:'D d/m' }}</strong>
+                <strong>{{ day|date:'D d/m' }}{% if day == today %} <span class="badge badge-info">Hoy</span>{% endif %}</strong>
                 <a class="calendar-add" href="{% url 'programar_clase' %}?fecha={{ day|date:'Y-m-d' }}" title="Programar clase el {{ day|date:'d/m' }}" aria-label="Programar clase el {{ day|date:'d/m' }}">+</a>
               </div>
               {% for s in items %}
@@ -80,7 +81,7 @@
         <p>{{ s.objetivo }}</p>
         <div class="quick-actions">
           <a class="button button-secondary button-sm" href="{% url 'editar_clase' s.pk %}">Editar o cancelar</a>
-          <a class="button button-sm" href="{% url 'pista' %}?sesion={{ s.pk }}">Abrir evaluación</a>
+          <a class="button button-sm" href="{% url 'pista' %}?sesion={{ s.pk }}">Asistencia en cancha</a>
         </div>
       </article>
     {% empty %}

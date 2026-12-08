@@ -24,6 +24,8 @@
             <button type="submit" class="button button-success button-sm">Marcar completada</button>
           </form>
         </div>
+      {% elif not r.completada %}
+        <p class="muted"><small>El deportista puede marcarla completada desde su propia cuenta.</small></p>
       {% endif %}
     </article>
   {% empty %}

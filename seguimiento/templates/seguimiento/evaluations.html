@@ -25,5 +25,25 @@
       <button type="submit">Buscar</button>
     </form>
   </div>
-  <div class="routine-grid">{% for p in jugadores %}<article class="card"><h2>{{ p.nombre_completo }}</h2><p>{{ p.get_categoria_display }}</p><a class="button" href="{% url 'historial' p.pk %}">Ver evolución</a></article>{% empty %}<p class="card empty">Aún no hay jugadores para estos filtros. <a href="{% url 'jugadores' %}">Ir al plantel</a></p>{% endfor %}</div>
+  <div class="routine-grid">
+    {% for p in jugadores %}
+      <article class="card">
+        <div class="card-header">
+          <h2>{{ p.nombre_completo }}</h2>
+          <span class="badge">{{ p.get_categoria_display }}</span>
+        </div>
+        <p class="muted">
+          Promedio técnico: <strong>{% if p.eval_promedio %}{{ p.eval_promedio }} / 10{% else %}Sin notas{% endif %}</strong> ·
+          Asistencias: <strong>{{ p.eval_asistencias }} / {{ p.eval_total }}</strong><br>
+          <small>{% if p.ultima_eval_fecha %}Última clase evaluada: {{ p.ultima_eval_fecha|date:"d/m/Y" }}{% else %}Aún sin evaluaciones en clases realizadas{% endif %}</small>
+        </p>
+        <div class="quick-actions">
+          <a class="button button-sm" href="{% url 'historial' p.pk %}">Ver evolución</a>
+          <a class="button button-secondary button-sm" href="{% url 'reportes' %}?mes={{ current_month }}&jugador={{ p.pk }}">Informe PDF</a>
+        </div>
+      </article>
+    {% empty %}
+      <p class="card empty">Aún no hay jugadores para estos filtros. <a href="{% url 'jugadores' %}">Ir al plantel</a></p>
+    {% endfor %}
+  </div>
 {% endblock %}

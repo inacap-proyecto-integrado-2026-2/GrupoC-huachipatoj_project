@@ -103,18 +103,44 @@
     </table>
   </div>
   <div class="card table-wrap">
-    <h2>Cuentas de deportistas</h2>
-    <p>Eliminar una cuenta retira su acceso; conserva la ficha del jugador y su historial deportivo.</p>
+    <h2>Cuentas de deportistas y apoderados</h2>
+    <p>Puedes desactivar, restablecer clave o eliminar cuentas de portal. Eliminar retira el acceso y conserva la ficha e historial deportivo.</p>
     <table>
-      <thead><tr><th>Usuario</th><th>Nombre</th><th>Estado</th><th>Acción</th></tr></thead>
+      <thead><tr><th>Usuario</th><th>Nombre</th><th>Tipo</th><th>Estado</th><th>Gestión de acceso</th></tr></thead>
       <tbody>
         {% for account in student_accounts %}
           <tr>
-            <td>{{ account.username }}</td><td>{{ account.first_name|default:'Sin nombre' }}</td>
-            <td>{% if account.is_active %}Activa{% else %}Desactivada{% endif %}</td>
-            <td>{% if not account.is_superuser and account.pk != user.pk %}<a class="button button-danger-outline button-sm" href="{% url 'eliminar_cuenta' account.pk %}">Eliminar cuenta</a>{% endif %}</td>
+            <td><strong>{{ account.username }}</strong></td>
+            <td>{{ account.first_name|default:'Sin nombre' }}</td>
+            <td><span class="badge {% if account.tipo_portal == 'Apoderado' %}badge-info{% else %}badge-success{% endif %}">{{ account.tipo_portal }}</span></td>
+            <td>
+              {% if account.is_active %}
+                <span class="badge badge-success">Activa</span>
+              {% else %}
+                <span class="badge badge-danger">Desactivada</span>
+              {% endif %}
+            </td>
+            <td>
+              {% if not account.is_superuser and account.pk != user.pk %}
+                <div class="quick-actions">
+                  <form class="inline" method="post" action="{% url 'gestionar_equipo_tecnico' account.pk %}" data-confirm="¿Seguro que deseas {% if account.is_active %}desactivar{% else %}reactivar{% endif %} la cuenta {{ account.username }}?">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="toggle">
+                    <button type="submit" class="button-sm {% if account.is_active %}button-danger-outline{% else %}button-success{% endif %}">
+                      {% if account.is_active %}Desactivar{% else %}Reactivar{% endif %}
+                    </button>
+                  </form>
+                  <form class="inline" method="post" action="{% url 'gestionar_equipo_tecnico' account.pk %}" data-confirm="¿Generar una nueva contraseña temporal para {{ account.username }}?">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="reset">
+                    <button type="submit" class="button-secondary button-sm">Restablecer clave</button>
+                  </form>
+                  <a class="button button-danger-outline button-sm" href="{% url 'eliminar_cuenta' account.pk %}">Eliminar cuenta</a>
+                </div>
+              {% endif %}
+            </td>
           </tr>
-        {% empty %}<tr><td colspan="4">No hay cuentas de deportistas.</td></tr>{% endfor %}
+        {% empty %}<tr><td colspan="5" class="empty">No hay cuentas de deportistas o apoderados.</td></tr>{% endfor %}
       </tbody>
     </table>
   </div>

@@ -179,4 +179,12 @@
     const msg = isLogin ? 'Iniciando sesión...' : isLogout ? 'Cerrando sesión...' : method === 'post' ? 'Guardando cambios...' : 'Cargando resultados...';
     showPageLoader(msg, submitter || null);
   });
+  document.querySelectorAll('select[data-auto-submit]').forEach((select) => {
+    select.addEventListener('change', () => {
+      if (select.form) {
+        showPageLoader('Cargando deportista...', select);
+        select.form.submit();
+      }
+    });
+  });
 })();

@@ -87,7 +87,7 @@
               <div class="pista-player-head">
                 <a href="{% url 'historial' p.pk %}"><strong>{{ p.nombre_completo }}</strong></a>
                 <span class="badge">{{ p.get_categoria_display }}</span>
-                {% if nav_can_sensitive %}
+                {% if nav_can_sensitive and p.es_menor %}
                   {% if not p.ultima_autorizacion %}
                     <span class="badge badge-warning">Sin autorización</span>
                   {% elif p.ultima_autorizacion.estado != 'vigente' %}

@@ -4,15 +4,18 @@
 {% block content %}
   {% if portal_players|length > 1 %}
     <form method="get" class="card toolbar">
-      <label>Deportista vinculado <select name="jugador">{% for child in portal_players %}<option value="{{ child.pk }}" {% if player.pk == child.pk %}selected{% endif %}>{{ child.nombre_completo }}</option>{% endfor %}</select></label>
-      <button>Consultar</button>
+      <label>Deportista vinculado <select name="jugador" data-auto-submit>{% for child in portal_players %}<option value="{{ child.pk }}" {% if player.pk == child.pk %}selected{% endif %}>{{ child.nombre_completo }}</option>{% endfor %}</select></label>
+      <button type="submit">Consultar</button>
     </form>
   {% endif %}
   {% if player and not player.activo %}<p class="notice notice-warning">Participación pendiente de autorización vigente del apoderado. Puedes consultar el historial.</p>{% endif %}
   <div class="page-header">
     <div>
-      <h1>Mi rendimiento</h1>
-      <p class="muted">{{ player.nombre_completo|default:'Cuenta sin jugador asociado' }}{% if player %} · {{ player.get_categoria_display }}{% endif %}</p>
+      <h1>{% if player and not can_complete_routines %}Rendimiento de {{ player.nombre_completo }}{% else %}Mi rendimiento{% endif %}</h1>
+      <p class="muted">
+        {{ player.nombre_completo|default:'Cuenta sin jugador asociado' }}{% if player %} · {{ player.get_categoria_display }}{% endif %}
+        {% if player and not can_complete_routines %} · <span class="badge badge-info">Vista apoderado</span>{% endif %}
+      </p>
     </div>
     {% if player %}
       <div class="quick-actions">
@@ -118,7 +121,7 @@
 
     <div class="card">
       <div class="card-header">
-        <h2>Mi evolución técnica</h2>
+        <h2>{% if not can_complete_routines %}Evolución técnica{% else %}Mi evolución técnica{% endif %}</h2>
         <small>Frenado (azul) · Pase (verde) · Tiro (ámbar) · Escala 1–10</small>
       </div>
       <canvas id="chart" role="img" aria-label="Evolución personal de notas"></canvas>
@@ -128,14 +131,14 @@
     {{ chart|json_script:'chart-data' }}
   {% endif %}
 
-  <h2>Mis evaluaciones</h2>
+  <h2>{% if player and not can_complete_routines %}Evaluaciones{% else %}Mis evaluaciones{% endif %}</h2>
   {% include 'seguimiento/evaluations_list.html' %}
 
-  <h2>Mis rutinas</h2>
+  <h2>{% if player and not can_complete_routines %}Rutinas asignadas{% else %}Mis rutinas{% endif %}</h2>
   {% include 'seguimiento/routines_list.html' %}
 
   {% if justificativos %}
-    <h2>Mis justificativos enviados</h2>
+    <h2>{% if player and not can_complete_routines %}Justificativos enviados{% else %}Mis justificativos enviados{% endif %}</h2>
     <div class="card table-wrap">
       <table>
         <thead>

@@ -220,6 +220,7 @@ def schedule(request):
             'categorias': Jugador.CATEGORIAS,
             'start': start,
             'end': end - timedelta(days=1),
+            'today': timezone.localdate(),
         },
     )
 

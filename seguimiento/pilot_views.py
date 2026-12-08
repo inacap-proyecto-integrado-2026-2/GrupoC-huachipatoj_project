@@ -627,10 +627,32 @@ def history(request, pk):
 
 @coach
 def evaluations(request):
-    rows = _filtered_players(request.GET.get('q', '').strip(), request.GET.get('categoria', ''))
+    rows = list(_filtered_players(request.GET.get('q', '').strip(), request.GET.get('categoria', '')))
+    player_ids = [p.pk for p in rows]
+    stats = {pid: {'total': 0, 'asist': 0, 'scores': [], 'last': None} for pid in player_ids}
+    if player_ids:
+        evals_qs = (
+            Evaluacion.objects.filter(jugador_id__in=player_ids, clase__estado='realizada')
+            .values_list('jugador_id', 'asistencia', 'nota_frenado', 'nota_pase', 'nota_tiro', 'clase__fecha')
+        )
+        for pid, asist, nf, np, nt, fecha in evals_qs:
+            st = stats[pid]
+            st['total'] += 1
+            if asist in ('P', 'T'):
+                st['asist'] += 1
+                st['scores'].extend(v for v in (nf, np, nt) if v)
+            if fecha and (st['last'] is None or fecha > st['last']):
+                st['last'] = fecha
+    for p in rows:
+        st = stats[p.pk]
+        p.eval_total = st['total']
+        p.eval_asistencias = st['asist']
+        p.eval_promedio = round(sum(st['scores']) / len(st['scores']), 1) if st['scores'] else None
+        p.ultima_eval_fecha = st['last']
     return render(request, 'seguimiento/evaluations.html', {
         'jugadores': rows, 'categorias': Jugador.CATEGORIAS,
         'q': request.GET.get('q', ''), 'categoria': request.GET.get('categoria', ''),
+        'current_month': timezone.localdate().strftime('%Y-%m'),
     })
 
 
@@ -736,7 +758,8 @@ def student_document_add(request):
         messages.warning(request, 'Tu usuario no está vinculado a un deportista registrado.')
         return redirect('panel_entrenador')
     form = StudentDocumentForm(player, request.POST or None, request.FILES or None)
-    if request.method == 'GET' and not form.fields['evaluacion'].queryset.exists():
+    has_justificables = form.fields['evaluacion'].queryset.exists()
+    if request.method == 'GET' and not has_justificables:
         messages.info(request, 'No tienes ausencias o atrasos pendientes de justificar.')
     if request.method == 'POST' and form.is_valid():
         obj = form.save(commit=False)
@@ -754,6 +777,7 @@ def student_document_add(request):
             'titulo': 'Enviar justificativo',
             'ayuda': 'Adjunta un certificado o respaldo en PDF o JPG (hasta 4 MB). El cuerpo técnico lo revisará antes de justificar la inasistencia.',
             'cancel_url': reverse('panel_entrenador'),
+            'empty_state_message': '' if has_justificables else 'No hay ausencias o atrasos pendientes de justificar para este deportista.',
         },
     )
 
@@ -1032,13 +1056,23 @@ def staff_list(request):
     staff_users = list(User.objects.filter(is_staff=True).prefetch_related('groups').order_by('-is_superuser', 'username'))
     for u in staff_users:
         u.rol_actual = get_user_role(u)
+    student_accounts = list(User.objects.filter(is_staff=False).order_by('username'))
+    player_ruts = set(Jugador.objects.values_list('rut', flat=True))
+    guardian_ids = set(VinculoApoderado.objects.filter(activo=True).values_list('usuario_id', flat=True))
+    for acc in student_accounts:
+        if acc.username in player_ruts:
+            acc.tipo_portal = 'Deportista'
+        elif acc.pk in guardian_ids:
+            acc.tipo_portal = 'Apoderado'
+        else:
+            acc.tipo_portal = 'Portal'
     return render(
         request,
         'seguimiento/staff.html',
         {
             'form': form,
             'staff_users': staff_users,
-            'student_accounts': User.objects.filter(is_staff=False).order_by('username'),
+            'student_accounts': student_accounts,
             'roles': STAFF_ROLES,
         },
     )
@@ -1047,11 +1081,14 @@ def staff_list(request):
 @club_admin
 @require_POST
 def staff_manage(request, pk):
-    target = get_object_or_404(User, pk=pk, is_staff=True)
+    target = get_object_or_404(User, pk=pk)
     if target.is_superuser and not request.user.is_superuser:
         raise PermissionDenied
     action = request.POST.get('action', '')
     if action == 'role':
+        if not target.is_staff:
+            messages.error(request, 'Solo las cuentas de cuerpo técnico tienen roles de gestión.')
+            return redirect('equipo_tecnico')
         new_role = request.POST.get('rol', '')
         if new_role not in VALID_STAFF_ROLE_CODES:
             messages.error(request, 'Rol seleccionado no válido.')
@@ -1069,7 +1106,8 @@ def staff_manage(request, pk):
             target.is_active = not target.is_active
             target.save(update_fields=['is_active'])
             estado_txt = 'activada' if target.is_active else 'desactivada'
-            log(request, f'Cuenta técnica {target.username} {estado_txt}')
+            tipo_txt = 'técnica' if target.is_staff else 'de portal'
+            log(request, f'Cuenta {tipo_txt} {target.username} {estado_txt}')
             messages.success(request, f'Cuenta {target.username} {estado_txt}.')
     elif action == 'reset':
         if target.is_superuser and target.pk != request.user.pk:
@@ -1078,7 +1116,8 @@ def staff_manage(request, pk):
         raw_password = 'Cdh#' + ''.join(secrets.choice(alphabet) for _ in range(7))
         target.set_password(raw_password)
         target.save(update_fields=['password'])
-        log(request, f'Restableció clave de cuenta técnica {target.username}')
+        tipo_txt = 'técnica' if target.is_staff else 'de portal'
+        log(request, f'Restableció clave de cuenta {tipo_txt} {target.username}')
         messages.success(request, f'Nueva contraseña temporal para {target.username}: {raw_password}')
     return redirect('equipo_tecnico')
 

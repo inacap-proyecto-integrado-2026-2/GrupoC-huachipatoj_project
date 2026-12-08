@@ -59,10 +59,14 @@
             <td>
               <div class="badge-group">
                 {% if nav_can_sensitive %}
-                  {% if p.ultima_autorizacion %}
-                    <span class="badge badge-{{ p.ultima_autorizacion.estado }}">Autorización: {{ p.ultima_autorizacion.get_estado_display }}</span>
+                  {% if p.es_menor %}
+                    {% if p.ultima_autorizacion %}
+                      <span class="badge badge-{{ p.ultima_autorizacion.estado }}">Autorización: {{ p.ultima_autorizacion.get_estado_display }}</span>
+                    {% else %}
+                      <span class="badge badge-warning">Sin autorización</span>
+                    {% endif %}
                   {% else %}
-                    <span class="badge">Sin autorización</span>
+                    <span class="badge">Mayor de edad</span>
                   {% endif %}
                 {% endif %}
                 {% if p.tiene_cuenta %}
@@ -75,10 +79,18 @@
                 {% endif %}
               </div>
             </td>
-            <td>{{ p.contacto_emergencia }}{% if nav_can_sensitive %}<br>{{ p.apoderado_nombre|default:"Sin apoderado registrado" }}<br>{{ p.apoderado_telefono }}{% endif %}</td>
+            <td>
+              {{ p.contacto_emergencia }}
+              {% if nav_can_sensitive and p.es_menor %}
+                <br><small>{{ p.apoderado_nombre|default:"Sin apoderado registrado" }}{% if p.apoderado_telefono %} · {{ p.apoderado_telefono }}{% endif %}</small>
+              {% endif %}
+            </td>
             <td>
               <div class="quick-actions">
                 <a class="button button-secondary button-sm" href="{% url 'historial' p.pk %}">Ver evolución</a>
+                {% if nav_can_sensitive and p.es_menor and not p.activo %}
+                  <a class="button button-secondary button-sm" href="{% url 'autorizaciones' %}?q={{ p.rut|urlencode }}">Autorización</a>
+                {% endif %}
                 {% if nav_is_admin %}<a class="button button-secondary button-sm" href="{% url 'vincular_apoderado' p.pk %}">Vincular apoderado</a>{% endif %}
                 {% if nav_can_sensitive %}
                   <a class="button button-secondary button-sm" href="{% url 'editar_jugador' p.pk %}">Editar</a>
