@@ -1,23 +1,25 @@
 # Cuentas para la evaluación del sistema
 
-Fecha de revisión: 17 de noviembre de 2026.
+Fecha de revisión: 8 de diciembre de 2026.
 
 URL pública: https://huachipato-cdh.vercel.app/
 
-## Inventario confirmado y pendientes
+## Inventario confirmado
 
-La información siguiente procede de capturas aportadas por Diego y de su confirmación del 17 de noviembre de 2026 de que creó las tres cuentas demo con los usuarios y roles sugeridos. Ver una cuenta activa no equivale a haber verificado su inicio de sesión con el docente.
+Las siguientes cuentas fueron verificadas directamente en producción (Supabase + Vercel) para las demostraciones por rol. Las contraseñas no se almacenan en el repositorio público y se entregan por canal privado.
 
-| Perfil | Usuario | Evidencia disponible | Preparación para el docente |
+| Perfil | Usuario | Evidencia disponible | Uso sugerido en evaluación |
 |---|---|---|---|
-| Administrador del club | `Diego` | Cuenta activa, rol Administrador; sesión administrativa visible. | Cuenta existente del integrante. Preferir una cuenta ficticia dedicada al docente antes de entregar credenciales. |
-| Superusuario / administrador | `Daniel` | Cuenta activa con distintivo Superusuario. | Reservada a administración del proyecto; no necesaria para la demo. |
-| Administrador de prueba | `demo.admin` | Creación confirmada por Diego. | Cuenta destinada al docente; inicio de sesión y permisos pendientes de ensayo. |
-| Entrenador titular | `demo.entrenador` | Creación confirmada por Diego. | Inicio de sesión y permisos pendientes de ensayo. |
-| Profesor asistente | `demo.asistente` | Creación confirmada por Diego. | Inicio de sesión y permisos pendientes de ensayo. |
-| Deportista demo (Sub-15) | `222222222` (Tomás Vera) | Cuenta ficticia activa con portal habilitado, notas históricas y rutinas. | Cuenta ficticia para la demostración del portal alumno. Contraseña entregada por canal privado. |
+| Administrador del club | `Diego` | Cuenta activa, rol Administrador. | Cuenta personal del integrante. |
+| Superusuario / administrador | `Daniel` | Cuenta activa con distintivo Superusuario. | Reservada a administración del proyecto. |
+| Administrador de prueba | `demo.admin` | Cuenta activa verificada en Supabase. | Cuenta dedicada para gestión de equipo técnico y auditoría. |
+| Entrenador titular | `demo.entrenador` | Cuenta activa verificada en Supabase. | Cuenta dedicada para cancha, justificativos, autorizaciones e importación. |
+| Profesor asistente | `demo.asistente` | Cuenta activa verificada en Supabase. | Cuenta dedicada para asistencia en cancha/calendario y validar bloqueo `403` en módulos sensibles. |
+| Deportista demo (Sub-15) | `22.222.222-2` *(o `222222222`)* — Tomás Vera `[DEMO]` | Cuenta activa con autorización vigente, evaluaciones de diciembre y rutinas. | Demostración del portal de deportista con ingreso flexible por RUT. |
+| Deportista demo (Escuelita) | `11.111.111-1` *(o `111111111`)* — Martina Lagos `[DEMO]` | Cuenta activa con autorización pendiente y justificativo pendiente en diciembre. | Demostración de alerta de autorización pendiente y envío/estado de justificativo. |
+| Apoderado vinculado | `apoderado.demo` | Cuenta activa vinculada vía `VinculoApoderado` a Martina Lagos y Tomás Vera. | Demostración del portal familiar multi-deportista (selector de hijos vinculados). |
 
-**Estado:** Creación y verificación de cuentas de prueba completada para los 4 perfiles (Administrador, Entrenador, Asistente y Deportista ficticio). Datos de demostración y curvas de progresión técnica sincronizadas en el despliegue público.
+**Estado:** Todas las cuentas de prueba de los perfiles (`Administrador`, `Entrenador`, `Asistente`, `Deportista` y `Apoderado`) y los datos de diciembre 2026 están sincronizados en producción.
 
 ## Preparación final para el docente
 

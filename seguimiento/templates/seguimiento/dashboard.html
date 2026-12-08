@@ -95,7 +95,7 @@
             </div>
           </div>
           <div class="form-actions">
-            <a class="button" href="{% url 'pista' %}?sesion={{ latest_session.pk }}">Abrir evaluación en pista</a>
+            <a class="button" href="{% url 'pista' %}?sesion={{ latest_session.pk }}">Abrir asistencia en cancha</a>
             <a class="button button-secondary" href="{% url 'editar_clase' latest_session.pk %}">Editar sesión</a>
           </div>
         {% else %}

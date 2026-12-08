@@ -41,8 +41,10 @@ def coach(view):
     @login_required
     @wraps(view)
     def wrapped(request, *args, **kwargs):
-        if not request.user.is_staff or get_user_role(request.user) not in VALID_STAFF_ROLE_CODES:
+        role = get_user_role(request.user) if request.user.is_staff else None
+        if not request.user.is_staff or role not in VALID_STAFF_ROLE_CODES:
             raise PermissionDenied
+        request._user_role = role
         return view(request, *args, **kwargs)
     return wrapped
 
@@ -286,27 +288,33 @@ def home(request):
                 'has_pending_evals': _student_justificable_evaluaciones(player).exists() if player else False,
             },
         )
-    if get_user_role(request.user) not in VALID_STAFF_ROLE_CODES:
+    role = get_user_role(request.user)
+    if role not in VALID_STAFF_ROLE_CODES:
         raise PermissionDenied
+    request._user_role = role
     if 'sesion' in request.GET:
         return pista(request)
 
     month_start = today.replace(day=1)
     next_month = (month_start + timedelta(days=32)).replace(day=1)
-    sensitive = can_manage_sensitive(request.user)
+    sensitive = role in (ROL_ADMIN, ROL_ENTRENADOR)
 
-    total_jugadores = Jugador.objects.count()
     raw_cats = dict(Jugador.objects.values_list('categoria').annotate(total=Count('id')))
+    total_jugadores = sum(raw_cats.values())
     cat_breakdown = []
     for code, label in Jugador.CATEGORIAS:
         count = raw_cats.get(code, 0)
         pct = round((count / total_jugadores) * 100) if total_jugadores else 0
         cat_breakdown.append({'code': code, 'label': label, 'count': count, 'pct': pct})
 
-    month_sessions = ClaseEntrenamiento.objects.filter(fecha__gte=month_start, fecha__lt=next_month)
-    clases_realizadas = month_sessions.filter(estado='realizada').count()
-    clases_programadas = month_sessions.filter(estado='programada').count()
-    clases_canceladas = month_sessions.filter(estado='cancelada').count()
+    month_counts = ClaseEntrenamiento.objects.filter(fecha__gte=month_start, fecha__lt=next_month).aggregate(
+        realizadas=Count('id', filter=Q(estado='realizada')),
+        programadas=Count('id', filter=Q(estado='programada')),
+        canceladas=Count('id', filter=Q(estado='cancelada')),
+    )
+    clases_realizadas = month_counts['realizadas']
+    clases_programadas = month_counts['programadas']
+    clases_canceladas = month_counts['canceladas']
 
     latest_session = (
         ClaseEntrenamiento.objects.exclude(estado='cancelada').filter(fecha__lte=today).order_by('-fecha', '-id').first()
@@ -333,11 +341,16 @@ def home(request):
     if sensitive:
         pending_docs_qs = Justificativo.objects.filter(estado='pendiente').select_related('evaluacion__jugador', 'evaluacion__clase').order_by('-creado')
         pending_docs_count = pending_docs_qs.count()
-        pending_docs = list(pending_docs_qs[:5])
+        pending_docs = list(pending_docs_qs[:5]) if pending_docs_count else []
 
-        pending_auth_qs = Autorizacion.objects.filter(pk__in=latest_authorization_pks(), estado='pendiente').select_related('jugador').order_by('-creado')
-        pending_auth_count = pending_auth_qs.count()
-        pending_auths = list(pending_auth_qs[:5])
+        latest_auth_pks = latest_authorization_pks()
+        if latest_auth_pks:
+            pending_auth_qs = Autorizacion.objects.filter(pk__in=latest_auth_pks, estado='pendiente').select_related('jugador').order_by('-creado')
+            pending_auth_count = pending_auth_qs.count()
+            pending_auths = list(pending_auth_qs[:5]) if pending_auth_count else []
+        else:
+            pending_auth_count = 0
+            pending_auths = []
     else:
         pending_docs_count = 0
         pending_docs = []
@@ -346,11 +359,21 @@ def home(request):
 
     active_loans_qs = Prestamo.objects.filter(devuelto__isnull=True).select_related('equipo', 'jugador').order_by('-fecha')
     active_loans_count = active_loans_qs.count()
-    active_loans = list(active_loans_qs[:5])
+    active_loans = list(active_loans_qs[:5]) if active_loans_count else []
 
-    total_equipos = Equipo.objects.count()
-    equipos_reparacion = Equipo.objects.filter(estado='reparacion').count()
+    eq_counts = Equipo.objects.aggregate(
+        total=Count('id'),
+        reparacion=Count('id', filter=Q(estado='reparacion')),
+    )
+    total_equipos = eq_counts['total']
+    equipos_reparacion = eq_counts['reparacion']
     pending_routines_count = Rutina.objects.filter(completada=False).count()
+
+    request._nav_counts = {
+        'nav_pending_docs': pending_docs_count,
+        'nav_pending_auth': pending_auth_count,
+        'nav_active_loans': active_loans_count,
+    }
 
     recent_session_ids = list(
         ClaseEntrenamiento.objects.filter(estado='realizada').order_by('-fecha', '-id').values_list('id', flat=True)[:10]

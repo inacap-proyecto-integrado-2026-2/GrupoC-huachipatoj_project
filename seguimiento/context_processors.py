@@ -1,7 +1,7 @@
 from django.utils import timezone
 from .models import Justificativo, Prestamo, Autorizacion
 from .pilot_models import latest_authorization_pks
-from .roles import get_user_role, can_manage_sensitive, is_club_admin
+from .roles import ROL_ADMIN, ROL_ENTRENADOR, get_user_role
 
 
 def sidebar_counts(request):
@@ -20,14 +20,28 @@ def sidebar_counts(request):
     breadcrumb = labels.get(current, 'Gestión')
     if not user.is_staff:
         return {'breadcrumb': breadcrumb}
-    sensitive = can_manage_sensitive(user)
+    role = getattr(request, '_user_role', None) or get_user_role(user)
+    sensitive = role in (ROL_ADMIN, ROL_ENTRENADOR)
+    cached = getattr(request, '_nav_counts', None)
+    if cached is not None:
+        nav_pending_docs = cached['nav_pending_docs']
+        nav_pending_auth = cached['nav_pending_auth']
+        nav_active_loans = cached['nav_active_loans']
+    else:
+        nav_pending_docs = Justificativo.objects.filter(estado='pendiente').count() if sensitive else 0
+        if sensitive:
+            auth_pks = latest_authorization_pks()
+            nav_pending_auth = Autorizacion.objects.filter(pk__in=auth_pks, estado='pendiente').count() if auth_pks else 0
+        else:
+            nav_pending_auth = 0
+        nav_active_loans = Prestamo.objects.filter(devuelto__isnull=True).count()
     return {
         'breadcrumb': breadcrumb,
-        'nav_pending_docs': Justificativo.objects.filter(estado='pendiente').count() if sensitive else 0,
-        'nav_pending_auth': Autorizacion.objects.filter(pk__in=latest_authorization_pks(), estado='pendiente').count() if sensitive else 0,
-        'nav_active_loans': Prestamo.objects.filter(devuelto__isnull=True).count(),
+        'nav_pending_docs': nav_pending_docs,
+        'nav_pending_auth': nav_pending_auth,
+        'nav_active_loans': nav_active_loans,
         'nav_today': timezone.localdate(),
-        'nav_user_role': get_user_role(user),
+        'nav_user_role': role,
         'nav_can_sensitive': sensitive,
-        'nav_is_admin': is_club_admin(user),
+        'nav_is_admin': role == ROL_ADMIN,
     }

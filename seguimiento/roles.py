@@ -55,8 +55,10 @@ def role_required(*allowed_roles):
         @login_required
         @wraps(view)
         def wrapped(request, *args, **kwargs):
-            if not request.user.is_staff or get_user_role(request.user) not in allowed_roles:
+            role = get_user_role(request.user) if request.user.is_staff else None
+            if not request.user.is_staff or role not in allowed_roles:
                 raise PermissionDenied
+            request._user_role = role
             return view(request, *args, **kwargs)
         return wrapped
     return decorator
