@@ -11,6 +11,13 @@
   <link rel="stylesheet" href="{% static 'seguimiento/css/styles.css' %}">
 </head>
 <body>
+  <div class="page-loader" id="page-loader" aria-live="polite" aria-atomic="true" hidden>
+    <div class="page-loader-bar" aria-hidden="true"></div>
+    <div class="page-loader-pill">
+      <span class="page-loader-spinner" aria-hidden="true"></span>
+      <span class="page-loader-text" data-loader-text>Cargando vista...</span>
+    </div>
+  </div>
   {% block page_shell %}
   {% if user.is_authenticated and user.is_staff %}
     <div class="app-shell">

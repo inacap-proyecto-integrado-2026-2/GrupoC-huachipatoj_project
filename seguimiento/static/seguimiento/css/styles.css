@@ -1867,3 +1867,95 @@ body.sidebar-open { overflow: hidden; }
     font-size: 22px;
   }
 }
+
+/* 11. Indicador visual de carga entre vistas */
+.page-loader {
+  position: fixed;
+  inset: 0 0 auto 0;
+  z-index: 9999;
+  pointer-events: none;
+}
+
+.page-loader-bar {
+  position: relative;
+  width: 100%;
+  height: 3.5px;
+  background: rgba(12, 45, 87, 0.16);
+  overflow: hidden;
+}
+
+.page-loader-bar::after {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 42%;
+  background: linear-gradient(90deg, #0c2d57 0%, #0284c7 45%, #38bdf8 80%, #0284c7 100%);
+  border-radius: 0 999px 999px 0;
+  animation: cdh-loader-slide 1.15s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+.page-loader-pill {
+  margin: 12px auto 0;
+  width: fit-content;
+  max-width: calc(100vw - 32px);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 16px;
+  border-radius: 999px;
+  background: rgba(12, 45, 87, 0.94);
+  color: #ffffff;
+  border: 1px solid rgba(125, 211, 252, 0.48);
+  box-shadow: 0 10px 26px rgba(7, 25, 54, 0.34);
+  font-size: 13.5px;
+  font-weight: 600;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+
+.page-loader-spinner {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 2.5px solid rgba(255, 255, 255, 0.28);
+  border-top-color: #38bdf8;
+  flex-shrink: 0;
+  animation: cdh-spin 0.7s linear infinite;
+}
+
+.page-loader-text {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+body.is-navigating .content,
+body.is-navigating .student-main {
+  opacity: 0.72;
+  transition: opacity 0.16s ease;
+}
+
+.nav-link.is-loading {
+  background: var(--brand-soft);
+  color: var(--brand);
+  font-weight: 700;
+}
+
+@keyframes cdh-spin {
+  to { transform: rotate(360deg); }
+}
+
+@keyframes cdh-loader-slide {
+  0% { transform: translateX(-110%); }
+  100% { transform: translateX(260%); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .page-loader-bar::after,
+  .page-loader-spinner {
+    animation: none;
+  }
+  .page-loader-bar::after {
+    width: 100%;
+  }
+}

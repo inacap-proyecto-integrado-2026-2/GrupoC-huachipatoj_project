@@ -101,4 +101,82 @@
       if (eyeOff) eyeOff.hidden = !show;
     });
   });
+
+  const loader = document.getElementById('page-loader');
+  const loaderText = loader?.querySelector('[data-loader-text]');
+  let loaderTimer = null;
+
+  function hidePageLoader() {
+    if (loaderTimer) {
+      window.clearTimeout(loaderTimer);
+      loaderTimer = null;
+    }
+    if (loader) loader.hidden = true;
+    document.body.classList.remove('is-navigating');
+    document.querySelectorAll('.is-loading').forEach((el) => el.classList.remove('is-loading'));
+  }
+
+  function showPageLoader(message, triggerEl) {
+    if (!loader) return;
+    if (loaderText) loaderText.textContent = message || 'Cargando vista...';
+    loader.hidden = false;
+    document.body.classList.add('is-navigating');
+    if (triggerEl) triggerEl.classList.add('is-loading');
+    if (loaderTimer) window.clearTimeout(loaderTimer);
+    loaderTimer = window.setTimeout(hidePageLoader, 12000);
+  }
+
+  function isDownloadUrl(urlObj) {
+    const path = urlObj.pathname.toLowerCase();
+    if (path.includes('/exportar/') || path.includes('/plantilla/')) return true;
+    if (path.endsWith('/archivo/') && urlObj.searchParams.get('ver') !== '1') return true;
+    const fmt = (urlObj.searchParams.get('formato') || '').toLowerCase();
+    if (fmt === 'pdf' || fmt === 'csv' || fmt === 'xlsx') return true;
+    return false;
+  }
+
+  window.addEventListener('pageshow', hidePageLoader);
+
+  document.addEventListener('click', (event) => {
+    if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    const link = event.target.closest('a[href]');
+    if (!link) return;
+    const rawHref = (link.getAttribute('href') || '').trim();
+    if (!rawHref || rawHref.startsWith('#') || link.hasAttribute('download') || (link.target && link.target !== '_self')) return;
+    let targetUrl;
+    try {
+      targetUrl = new URL(link.href, window.location.href);
+    } catch {
+      return;
+    }
+    if (!['http:', 'https:'].includes(targetUrl.protocol) || targetUrl.origin !== window.location.origin) return;
+    if (targetUrl.pathname === window.location.pathname && targetUrl.search === window.location.search && targetUrl.hash) return;
+    if (isDownloadUrl(targetUrl)) return;
+
+    const navLabel = link.classList.contains('nav-link') ? link.querySelector('span')?.textContent?.trim() : '';
+    const msg = navLabel ? `Cargando ${navLabel}...` : 'Cargando vista...';
+    showPageLoader(msg, link);
+  });
+
+  document.addEventListener('submit', (event) => {
+    if (event.defaultPrevented) return;
+    const form = event.target;
+    if (!form || (form.target && form.target !== '_self')) return;
+    const submitter = event.submitter;
+    if (submitter && submitter.name === 'formato' && ['pdf', 'csv', 'xlsx'].includes((submitter.value || '').toLowerCase())) return;
+
+    let actionUrl;
+    try {
+      actionUrl = new URL(form.action || window.location.href, window.location.href);
+    } catch {
+      actionUrl = window.location;
+    }
+    if (actionUrl.origin === window.location.origin && isDownloadUrl(actionUrl)) return;
+
+    const method = (form.getAttribute('method') || 'get').toLowerCase();
+    const isLogin = actionUrl.pathname.includes('/accounts/login');
+    const isLogout = actionUrl.pathname.includes('/accounts/logout');
+    const msg = isLogin ? 'Iniciando sesión...' : isLogout ? 'Cerrando sesión...' : method === 'post' ? 'Guardando cambios...' : 'Cargando resultados...';
+    showPageLoader(msg, submitter || null);
+  });
 })();
