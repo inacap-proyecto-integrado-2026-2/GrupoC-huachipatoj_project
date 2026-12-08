@@ -14,7 +14,7 @@ Permite registrar asistencia y calificaciones técnicas en tiempo real desde la 
 - **Base de datos:** PostgreSQL en **Supabase** (`DATABASE_URL`) para producción/despliegue; SQLite local aislado mediante `LOCAL_SQLITE=1` con modo `WAL` (`seguimiento/sqlite_config.py`) para desarrollo y pruebas.
 - **Importación y reportes:** `openpyxl` + `defusedxml` para carga masiva de plantel (`.csv` / `.xlsx` con previsualización y confirmación atómica) y `ReportLab` para informes PDF mensuales.
 - **Almacenamiento privado de archivos:** **Supabase Storage** (`seguimiento/storage.py`) para documentos PDF/JPG de hasta **4 MB** (compatibles con Vercel) con validación de firma binaria, huella de integridad **SHA-256** y descarga autenticada en servidor (sin URLs públicas).
-- **Frontend:** Plantillas Django + CSS propio (`styles.css`), Vanilla JS (`pista.js`, `history.js`, `layout.js`), gráficos Canvas 2D interactivos, cola offline en `localStorage` para evaluación en pista y manifiesto PWA (`/manifest.webmanifest` + escudo SVG).
+- **Frontend:** Plantillas Django + CSS propio (`styles.css`), Vanilla JS (`pista.js`, `history.js`, `layout.js`), gráficos Canvas 2D interactivos, cola offline en `sessionStorage` para asistencia en cancha y manifiesto PWA (`/manifest.webmanifest` + escudo SVG).
 - **Despliegue:** **Vercel** con **WhiteNoise** para archivos estáticos.
 
 ---
@@ -101,7 +101,7 @@ Consulta la plantilla [`.env.example`](.env.example). En producción se requiere
 
 - `SECRET_KEY` (clave privada aleatoria propia; en Vercel/`DEBUG=False` exige al menos **50 caracteres útiles**, **5 distintos** y sin prefijo `django-insecure-` — ver [`SEGURIDAD_SECRET_KEY.md`](SEGURIDAD_SECRET_KEY.md))
 - `DEBUG=False`
-- `ALLOWED_HOSTS` y `CSRF_TRUSTED_ORIGINS` (ej. `.vercel.app` / `https://*.vercel.app`)
+- `ALLOWED_HOSTS` y `CSRF_TRUSTED_ORIGINS` (por defecto `huachipato-cdh.vercel.app` y `https://huachipato-cdh.vercel.app`)
 - `DATABASE_URL` (PostgreSQL de Supabase — Transaction Pooler `:6543` con SSL)
 - `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_BUCKET`
 
@@ -112,7 +112,7 @@ Al desplegar cambios que incluyan nuevas migraciones de modelos, aplica `manage.
 ## Documentación adicional del repositorio
 
 - [`LEEME.md`](LEEME.md) — Guía operativa completa de módulos y ejecución local.
-- [`PRUEBAS_AUTOMATIZADAS.md`](PRUEBAS_AUTOMATIZADAS.md) — Alcance y límites del ejecutor aislado `PROBAR.cmd` (77 tests).
+- [`PRUEBAS_AUTOMATIZADAS.md`](PRUEBAS_AUTOMATIZADAS.md) — Alcance y límites del ejecutor aislado `PROBAR.cmd` (80 tests).
 - [`SEGURIDAD_SECRET_KEY.md`](SEGURIDAD_SECRET_KEY.md) — Requisitos y gestión segura de `SECRET_KEY` en Vercel y desarrollo local.
 - [`ALCANCE_ACTUAL.md`](ALCANCE_ACTUAL.md) — Alcance funcional vigente y límites declarados del proyecto.
 - [`COMPARTIR.md`](COMPARTIR.md) — Instrucciones para compartir en local o desplegar en Vercel + Supabase.
