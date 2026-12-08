@@ -27,6 +27,10 @@
         </select>
       </label>
       {{ filters.as_p }}
+      <label class="inline-check">
+        <input type="checkbox" name="historial" value="1" {% if historial %}checked{% endif %}>
+        Ver historial de versiones
+      </label>
       <p role="status">{{ result_count }} resultados{% if result_count == 0 %}: no hay coincidencias{% endif %}.</p>
       <a class="button button-secondary" href="{{ request.path }}">Limpiar filtros</a>
       <button type="submit">Aplicar filtros</button>
@@ -43,13 +47,14 @@
         <p>
           <strong>Apoderado:</strong> {{ a.apoderado }}<br>
           <small>
-            Fecha: {{ a.fecha }} · Responsable: {{ a.responsable }}
+            Fecha: {{ a.fecha }} · Responsable: {{ a.responsable }}<br>Versión #{{ a.pk }} · Registro: {{ a.creado }} · Usuario: {{ a.registrado_por.username|default:"Registro anterior" }}
             {% if a.hash_documento %} · SHA-256: <code class="hash-code">{{ a.hash_documento|slice:":12" }}</code>{% endif %}
             {% if a.ip_registro %} · IP: {{ a.ip_registro }}{% endif %}
           </small>
         </p>
         <div class="quick-actions">
-          <a class="button button-secondary button-sm" href="{% url 'editar_autorizacion' a.pk %}">Revisar o cambiar estado</a>
+          <a class="button button-secondary button-sm" href="{% url 'editar_autorizacion' a.pk %}">Registrar nueva versión</a>
+          <a class="button button-secondary button-sm" href="{% url 'archivo_autorizacion' a.pk %}?ver=1" target="_blank" rel="noopener">Ver aquí</a>
           <a class="button button-sm" href="{% url 'archivo_autorizacion' a.pk %}">Descargar documento</a>
         </div>
       </article>

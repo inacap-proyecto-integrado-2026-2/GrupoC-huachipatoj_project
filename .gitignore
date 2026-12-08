@@ -12,3 +12,6 @@ datos_backup.json
 .venv-pruebas/
 .testdeps/
 resultados_pruebas/
+
+*.sqlite3-wal
+*.sqlite3-shm

@@ -4,7 +4,7 @@
 {% block content %}
   <div class="page-header">
     <div>
-      <h1>Evaluación en pista</h1>
+      <h1>Asistencia en cancha</h1>
       <p class="muted">Selecciona un entrenamiento y registra asistencia y habilidades. Cada cambio se guarda automáticamente.</p>
     </div>
     <div class="quick-actions">
@@ -45,14 +45,26 @@
         {{ sesion.get_categoria_display|default:'Histórica sin categoría' }} ·
         Evaluados: <strong data-pista-progress>{{ evaluadas }} de {{ total_filas }}</strong> ·
         <a href="{% url 'editar_clase' sesion.pk %}">Editar clase o cambiar estado</a>
+        {% if puede_iniciar %}
+          <form class="inline" method="post" action="{% url 'realizar_clase' sesion.pk %}">
+            {% csrf_token %}
+            <button type="submit" class="button-sm button-success">Iniciar clase (marcar Realizada)</button>
+          </form>
+        {% endif %}
         {% if bloqueada %}
           <p>La evaluación está en modo consulta. Para registrar asistencia y notas, la clase debe estar realizada y su fecha no puede ser futura.</p>
         {% endif %}
       </div>
 
       {% if filas %}
+        <p class="muted">Justificado requiere un documento aprobado por el entrenador. Una ausencia justificada queda protegida.</p>
         <div class="pista-tools">
           <input type="search" data-pista-filter placeholder="Filtrar jugador por nombre o RUT..." aria-label="Filtrar jugador en pista">
+          <div class="pista-status-tabs" role="group" aria-label="Filtrar por estado de registro">
+            <button type="button" class="button-sm" data-pista-tab="all" aria-pressed="true">Todos</button>
+            <button type="button" class="button-secondary button-sm" data-pista-tab="pending" aria-pressed="false">Pendientes</button>
+            <button type="button" class="button-secondary button-sm" data-pista-tab="done" aria-pressed="false">Evaluados</button>
+          </div>
           {% if not bloqueada %}
             <button type="button" class="button-secondary button-sm" data-mark-all-present>Marcar pendientes como Presente</button>
           {% endif %}
@@ -67,70 +79,74 @@
   </div>
 
   {% if sesion %}
-    <div class="card table-wrap">
-      <table class="pista-table" data-save-url="{% url 'guardar_evaluacion' %}">
-        <thead>
-          <tr>
-            <th>Jugador</th>
-            <th>Asistencia</th>
-            <th>Frenado</th>
-            <th>Pase</th>
-            <th>Tiro</th>
-            <th>Guardado y observación</th>
-          </tr>
-        </thead>
-        <tbody>
-          {% for p, e in filas %}
-            <tr class="player" data-player="{{ p.pk }}" data-session="{{ sesion.pk }}" data-locked="{{ bloqueada|yesno:'1,0' }}" data-search="{{ p.nombre_completo|lower }} {{ p.rut|lower }}">
-              <td>
-                <a href="{% url 'historial' p.pk %}"><strong>{{ p.nombre_completo }}</strong></a><br>
-                <small>{{ p.get_categoria_display }}</small>
+    <div class="pista-list" data-user="{{ user.pk }}" data-save-url="{% url 'guardar_evaluacion' %}">
+      {% for p, e in filas %}
+        <article class="card pista-card player" data-player="{{ p.pk }}" data-session="{{ sesion.pk }}" data-locked="{{ bloqueada|yesno:'1,0' }}" data-eligible="{{ p.activo|yesno:'1,0' }}" data-search="{{ p.nombre_completo|lower }} {{ p.rut|lower }}">
+          <div class="pista-card-top">
+            <div class="pista-player-info">
+              <div class="pista-player-head">
+                <a href="{% url 'historial' p.pk %}"><strong>{{ p.nombre_completo }}</strong></a>
+                <span class="badge">{{ p.get_categoria_display }}</span>
                 {% if nav_can_sensitive %}
                   {% if not p.ultima_autorizacion %}
-                    <br><span class="badge badge-warning">Sin autorización</span>
+                    <span class="badge badge-warning">Sin autorización</span>
                   {% elif p.ultima_autorizacion.estado != 'vigente' %}
-                    <br><span class="badge badge-danger">Aut. {{ p.ultima_autorizacion.get_estado_display }}</span>
+                    <span class="badge badge-danger">Aut. {{ p.ultima_autorizacion.get_estado_display }}</span>
                   {% endif %}
                 {% endif %}
-              </td>
-              <td>
-                <select class="attendance" aria-label="Asistencia de {{ p.nombre_completo }}" {% if e.asistencia == 'J' %}disabled{% endif %}>
-                  <option value="" disabled {% if not e %}selected{% endif %}>Sin registrar</option>
-                  <option value="P" {% if e.asistencia == 'P' %}selected{% endif %}>Presente</option>
-                  <option value="T" {% if e.asistencia == 'T' %}selected{% endif %}>Atraso</option>
-                  <option value="A" {% if e.asistencia == 'A' %}selected{% endif %}>Ausente</option>
-                  {% if e.asistencia == 'J' %}
-                    <option value="J" selected>Ausente justificado</option>
-                  {% endif %}
-                </select>
-              </td>
-              <td data-label="Frenado">
-                <div class="scores" data-key="nota_frenado" data-value="{{ e.nota_frenado|default:0 }}" aria-label="Frenado"></div>
-              </td>
-              <td data-label="Pase">
-                <div class="scores" data-key="nota_pase" data-value="{{ e.nota_pase|default:0 }}" aria-label="Pase"></div>
-              </td>
-              <td data-label="Tiro">
-                <div class="scores" data-key="nota_tiro" data-value="{{ e.nota_tiro|default:0 }}" aria-label="Tiro"></div>
-              </td>
-              <td>
-                <span class="status" role="status">{% if e %}Guardado{% else %}Sin registrar{% endif %}</span>
-                <button type="button" class="retry button-secondary button-sm" hidden>Reintentar</button>
-                <p>
-                  <a class="observation" {% if e %}href="{% url 'observacion' e.pk %}"{% else %}hidden{% endif %}>Observación privada</a>
-                </p>
-              </td>
-            </tr>
-          {% empty %}
-            <tr>
-              <td colspan="6" class="empty">Sin jugadores. Agrégalos en Plantilla jugadores.</td>
-            </tr>
-          {% endfor %}
-          <tr data-pista-empty-filter hidden>
-            <td colspan="6" class="empty">Ningún jugador coincide con la búsqueda ingresada.</td>
-          </tr>
-        </tbody>
-      </table>
+              </div>
+              {% if not p.activo %}
+                <p class="pista-eligibility-note">Pendiente de autorización: solo registrar ausencia.</p>
+              {% endif %}
+            </div>
+
+            <div class="pista-attendance">
+              <input type="hidden" class="attendance" value="{{ e.asistencia|default:'' }}">
+              <div class="attendance-actions" role="group" aria-label="Asistencia de {{ p.nombre_completo }}">
+                <button type="button" data-attendance="P" class="button-secondary">Presente</button>
+                <button type="button" data-attendance="T" class="button-secondary">Atraso</button>
+                <button type="button" data-attendance="A" class="button-secondary">Ausente</button>
+                <button type="button" data-attendance="J" class="button-secondary">Justificado</button>
+              </div>
+            </div>
+
+            <div class="pista-meta">
+              <span class="status" role="status">{% if e %}Guardado{% else %}Sin registrar{% endif %}</span>
+              <button type="button" class="retry button-secondary button-sm" hidden>Reintentar</button>
+              <a class="observation button button-secondary button-sm" {% if e %}href="{% url 'observacion' e.pk %}"{% else %}hidden{% endif %}>Observación privada</a>
+            </div>
+          </div>
+
+          <div class="pista-skills-grid">
+            <div class="skill-control">
+              <div class="skill-head">
+                <span class="skill-label">Frenado</span>
+                <span class="skill-badge" data-score-badge>{% if e.nota_frenado %}{{ e.nota_frenado }} / 10{% else %}Sin nota{% endif %}</span>
+              </div>
+              <div class="scores skill-slider-wrap" data-key="nota_frenado" data-value="{{ e.nota_frenado|default:0 }}" aria-label="Frenado"></div>
+            </div>
+
+            <div class="skill-control">
+              <div class="skill-head">
+                <span class="skill-label">Pase</span>
+                <span class="skill-badge" data-score-badge>{% if e.nota_pase %}{{ e.nota_pase }} / 10{% else %}Sin nota{% endif %}</span>
+              </div>
+              <div class="scores skill-slider-wrap" data-key="nota_pase" data-value="{{ e.nota_pase|default:0 }}" aria-label="Pase"></div>
+            </div>
+
+            <div class="skill-control">
+              <div class="skill-head">
+                <span class="skill-label">Tiro</span>
+                <span class="skill-badge" data-score-badge>{% if e.nota_tiro %}{{ e.nota_tiro }} / 10{% else %}Sin nota{% endif %}</span>
+              </div>
+              <div class="scores skill-slider-wrap" data-key="nota_tiro" data-value="{{ e.nota_tiro|default:0 }}" aria-label="Tiro"></div>
+            </div>
+          </div>
+        </article>
+      {% empty %}
+        <div class="card empty">Sin jugadores. Agrégalos en Plantilla jugadores.</div>
+      {% endfor %}
+      <div class="card empty" data-pista-empty-filter hidden>Ningún jugador coincide con la búsqueda ingresada.</div>
     </div>
   {% else %}
     <div class="card empty">Crea el primer entrenamiento para registrar asistencia y evaluaciones.</div>

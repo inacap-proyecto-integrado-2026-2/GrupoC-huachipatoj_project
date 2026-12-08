@@ -29,8 +29,7 @@ def get_user_role(user):
         return ROL_ENTRENADOR
     if ROL_ASISTENTE in group_names:
         return ROL_ASISTENTE
-    # Cuentas is_staff heredadas sin grupo asignado operan como Entrenador Titular.
-    return ROL_ENTRENADOR
+    return 'Sin rol'
 
 
 def can_manage_sensitive(user):

@@ -26,7 +26,7 @@ def calcular_dv(cuerpo: str) -> str:
 def validar_y_formatear_rut(valor: str) -> str:
     """Valida un RUT chileno con Módulo 11 y lo normaliza a formato XX.XXX.XXX-Y."""
     limpio = limpiar_rut(valor)
-    if not re.fullmatch(r'\d{6,8}[0-9K]', limpio):
+    if not re.fullmatch(r'[0-9]{6,8}[0-9K]', limpio):
         raise forms.ValidationError(
             'Formato de RUT inválido. Ingresa 6 a 8 dígitos y su dígito verificador (ej: 12.345.678-5).'
         )
@@ -71,6 +71,7 @@ class JugadorForm(forms.ModelForm):
             'fecha_nacimiento',
             'contacto_emergencia',
             'observaciones',
+            'apoderado_nombre', 'apoderado_rut', 'apoderado_email', 'apoderado_telefono',
         ]
         labels = {
             'nombre_completo': 'Nombre completo',
@@ -116,3 +117,20 @@ class JugadorForm(forms.ModelForm):
         if Jugador.objects.filter(rut=rut_formateado).exists():
             raise forms.ValidationError('Ya existe un deportista registrado con este RUT.')
         return rut_formateado
+
+    def clean_fecha_nacimiento(self):
+        from django.utils import timezone
+        day = self.cleaned_data['fecha_nacimiento']
+        if day > timezone.localdate():
+            raise forms.ValidationError('La fecha de nacimiento no puede ser futura.')
+        return day
+
+    def clean_apoderado_rut(self):
+        value = self.cleaned_data.get('apoderado_rut')
+        return validar_y_formatear_rut(value) if value else ''
+
+    def clean_observaciones(self):
+        value = self.cleaned_data.get('observaciones') or ''
+        if len(value) > 3000:
+            raise forms.ValidationError('Máximo 3000 caracteres.')
+        return value

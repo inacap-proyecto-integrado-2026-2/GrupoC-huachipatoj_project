@@ -11,8 +11,10 @@ from .models import Jugador, ClaseEntrenamiento, Evaluacion, Equipo, Prestamo, R
 class PilotTests(TestCase):
     def setUp(self):
         self.coach = User.objects.create_user('coach', password='test-pass', is_staff=True)
+        from .roles import assign_staff_role, ROL_ENTRENADOR
+        assign_staff_role(self.coach, ROL_ENTRENADOR)
         self.student = User.objects.create_user('123', password='test-pass')
-        self.player = Jugador.objects.create(rut='123', nombre_completo='Jugador prueba', fecha_nacimiento='2010-01-01', contacto_emergencia='123456789')
+        self.player = Jugador.objects.create(rut='123', nombre_completo='Jugador prueba', fecha_nacimiento='2000-01-01', contacto_emergencia='123456789')
         self.session = ClaseEntrenamiento.objects.create()
         self.client.force_login(self.coach)
 
@@ -407,6 +409,8 @@ class Block3Tests(TestCase):
         self.tomorrow = self.today + timedelta(days=1)
         self.admin = User.objects.create_user('admin_club', password='test-pass', is_staff=True, is_superuser=True)
         self.coach = User.objects.create_user('entrenador_b3', password='test-pass', is_staff=True)
+        from .roles import assign_staff_role, ROL_ENTRENADOR
+        assign_staff_role(self.coach, ROL_ENTRENADOR)
         self.assistant = User.objects.create_user('asistente_b3', password='test-pass', is_staff=True)
         from .roles import assign_staff_role, ROL_ASISTENTE
         assign_staff_role(self.assistant, ROL_ASISTENTE)
@@ -471,8 +475,9 @@ class Block3Tests(TestCase):
             )
             self.assertEqual(res_a2.status_code, 302)
             auth.refresh_from_db()
-            self.assertEqual(auth.hash_documento, hashlib.sha256(auth_bytes_2).hexdigest())
-            self.assertFalse(os.path.exists(old_path))
+            self.assertEqual(auth.hash_documento, hashlib.sha256(auth_bytes_1).hexdigest())
+            self.assertEqual(Autorizacion.objects.latest('pk').hash_documento, hashlib.sha256(auth_bytes_2).hexdigest())
+            self.assertTrue(os.path.exists(old_path))
             self.assertTrue(os.path.exists(os.path.join(tmp, auth.archivo.name)))
 
     def test_rbac_roles_and_staff_management_ui(self):

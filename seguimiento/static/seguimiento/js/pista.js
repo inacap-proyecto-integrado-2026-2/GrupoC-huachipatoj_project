@@ -1,20 +1,21 @@
 /* ==========================================================================
-   Evaluación en Pista — Guardado asíncrono, cola local sin red y filtro rápido
+   Evaluación en Pista — Guardado asíncrono, barras niveladas 1–10 y cola local
    ========================================================================== */
 
 (() => {
-  const table = document.querySelector('.pista-table');
+  const container = document.querySelector('.pista-list');
   const csrfInput = document.querySelector('[name=csrfmiddlewaretoken]');
-  if (!table || !csrfInput) return;
+  if (!container || !csrfInput) return;
 
-  const QUEUE_KEY = 'cdh_pista_queue_v1';
-  const saveUrl = table.dataset.saveUrl;
+  const QUEUE_KEY = `cdh_pista_queue_v2_${container.dataset.user}`;
+  const saveUrl = container.dataset.saveUrl;
   const token = csrfInput.value;
   const pending = new Set();
-  const rows = [...table.querySelectorAll('tr.player')];
+  const rows = [...container.querySelectorAll('.player')];
   const progressEl = document.querySelector('[data-pista-progress]');
   const filterInput = document.querySelector('[data-pista-filter]');
-  const emptyFilterRow = table.querySelector('[data-pista-empty-filter]');
+  const tabButtons = [...document.querySelectorAll('[data-pista-tab]')];
+  const emptyFilterRow = container.querySelector('[data-pista-empty-filter]');
   const markAllBtn = document.querySelector('[data-mark-all-present]');
   const offlineBanner = document.querySelector('[data-offline-banner]');
   const offlineCountEl = document.querySelector('[data-offline-count]');
@@ -22,10 +23,11 @@
   const rowControllers = [];
   const controllerByKey = new Map();
   let syncingQueue = false;
+  let activeTab = 'all';
 
   function readQueue() {
     try {
-      const raw = window.localStorage.getItem(QUEUE_KEY);
+      const raw = window.sessionStorage.getItem(QUEUE_KEY);
       if (!raw) return {};
       const parsed = JSON.parse(raw);
       return parsed && typeof parsed === 'object' ? parsed : {};
@@ -38,9 +40,9 @@
     try {
       const keys = Object.keys(queue);
       if (!keys.length) {
-        window.localStorage.removeItem(QUEUE_KEY);
+        window.sessionStorage.removeItem(QUEUE_KEY);
       } else {
-        window.localStorage.setItem(QUEUE_KEY, JSON.stringify(queue));
+        window.sessionStorage.setItem(QUEUE_KEY, JSON.stringify(queue));
       }
     } catch (_) {
       // Ignora restricciones de almacenamiento privado.
@@ -85,30 +87,41 @@
   });
 
   function updateProgress() {
-    if (!progressEl) return;
     const evaluated = rows.filter((row) => {
       const sel = row.querySelector('.attendance');
       return sel && sel.value !== '';
     }).length;
-    progressEl.textContent = `${evaluated} de ${rows.length}`;
+    const pendingCount = rows.length - evaluated;
+    if (progressEl) {
+      progressEl.textContent = `${evaluated} de ${rows.length}`;
+    }
+    tabButtons.forEach((btn) => {
+      const mode = btn.dataset.pistaTab;
+      if (mode === 'all') btn.textContent = `Todos (${rows.length})`;
+      else if (mode === 'pending') btn.textContent = `Pendientes (${pendingCount})`;
+      else if (mode === 'done') btn.textContent = `Evaluados (${evaluated})`;
+    });
   }
 
   function applyFilter() {
-    if (!filterInput) return;
-    const rawQuery = filterInput.value.trim().toLowerCase();
+    const rawQuery = filterInput ? filterInput.value.trim().toLowerCase() : '';
     const compactQuery = rawQuery.replace(/[\s.\-]/g, '');
     let visibleCount = 0;
 
     rows.forEach((row) => {
       const text = (row.dataset.search || '').toLowerCase();
       const compactText = text.replace(/[\s.\-]/g, '');
-      const matches = !rawQuery || text.includes(rawQuery) || (compactQuery && compactText.includes(compactQuery));
-      row.hidden = !matches;
-      if (matches) visibleCount++;
+      const matchesText = !rawQuery || text.includes(rawQuery) || (compactQuery && compactText.includes(compactQuery));
+      const sel = row.querySelector('.attendance');
+      const isDone = Boolean(sel && sel.value !== '');
+      const matchesTab = activeTab === 'all' || (activeTab === 'pending' && !isDone) || (activeTab === 'done' && isDone);
+      const visible = matchesText && matchesTab;
+      row.hidden = !visible;
+      if (visible) visibleCount++;
     });
 
     if (emptyFilterRow) {
-      emptyFilterRow.hidden = !(rawQuery && visibleCount === 0);
+      emptyFilterRow.hidden = !(rows.length > 0 && visibleCount === 0);
     }
   }
 
@@ -147,32 +160,77 @@
     return err.name === 'TypeError' || err.name === 'TimeoutError' || err.name === 'AbortError';
   }
 
+  function levelForScore(val) {
+    if (val <= 0) return 'none';
+    if (val <= 4) return 'low';
+    if (val <= 7) return 'mid';
+    return 'high';
+  }
+
   rows.forEach((row) => {
     let busy = false;
     const attendance = row.querySelector('.attendance');
     const status = row.querySelector('.status');
     const retry = row.querySelector('.retry');
     const key = queueKey(row.dataset.session, row.dataset.player);
+    row.dataset.justified = attendance.value === 'J' ? '1' : '0';
+
+    function paintSkillGroup(group, previewValue) {
+      const val = Math.max(0, Math.min(10, Number(previewValue ?? group.dataset.value) || 0));
+      const level = levelForScore(val);
+      const control = group.closest('.skill-control');
+      const badge = control ? control.querySelector('[data-score-badge]') : null;
+      const range = group.querySelector('.score-range');
+      const ticks = group.querySelectorAll('.range-ticks span');
+
+      if (control) {
+        control.dataset.level = level;
+      }
+      if (badge) {
+        badge.textContent = val > 0 ? `${val} / 10` : 'Sin nota';
+        badge.dataset.level = level;
+      }
+      if (range) {
+        range.value = String(val);
+        range.style.setProperty('--pct', `${val * 10}%`);
+      }
+      ticks.forEach((tick, idx) => {
+        tick.classList.toggle('filled', idx + 1 <= val);
+      });
+    }
 
     function paint() {
       const absent = ['A', 'J'].includes(attendance.value);
       const locked = row.dataset.locked === '1';
+      const skillsDisabled = busy || absent || !attendance.value || locked;
+      const attendanceLocked = busy || row.dataset.justified === '1' || locked;
 
       row.classList.toggle('absent', absent);
       row.querySelectorAll('.scores').forEach((group) => {
-        group.querySelectorAll('button').forEach((btn) => {
-          const isSelected = Number(btn.dataset.score) === Number(group.dataset.value);
-          btn.classList.toggle('selected', isSelected);
-          btn.setAttribute('aria-pressed', String(isSelected));
-          btn.disabled = busy || absent || !attendance.value || locked;
-        });
+        const val = Number(group.dataset.value) || 0;
+        paintSkillGroup(group, val);
+        const range = group.querySelector('.score-range');
+        const decBtn = group.querySelector('[data-step="-1"]');
+        const incBtn = group.querySelector('[data-step="1"]');
+        if (range) range.disabled = skillsDisabled;
+        if (decBtn) decBtn.disabled = skillsDisabled || val <= 0;
+        if (incBtn) incBtn.disabled = skillsDisabled || val >= 10;
       });
 
-      attendance.disabled = busy || attendance.value === 'J' || locked;
+      attendance.disabled = attendanceLocked;
+      row.querySelectorAll('[data-attendance]').forEach((button) => {
+        const code = button.dataset.attendance;
+        const blockedMinor = ['P', 'T'].includes(code) && row.dataset.eligible === '0';
+        const active = code === attendance.value;
+        button.disabled = attendanceLocked || blockedMinor;
+        button.setAttribute('aria-pressed', String(active));
+        button.classList.toggle('active', active);
+      });
     }
 
     function applySavedResult(result) {
       status.textContent = 'Guardado';
+      row.dataset.justified = attendance.value === 'J' ? '1' : '0';
       status.classList.remove('error');
       retry.hidden = true;
       const link = row.querySelector('.observation');
@@ -226,24 +284,77 @@
     }
 
     row.querySelectorAll('.scores').forEach((group) => {
-      for (let n = 1; n <= 10; n++) {
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.textContent = n;
-        btn.dataset.score = n;
-        btn.className = n <= 4 ? 'low' : n <= 7 ? 'mid' : 'high';
-        btn.setAttribute('aria-label', `${group.getAttribute('aria-label')} ${n}`);
-        btn.addEventListener('click', () => {
-          group.dataset.value = n;
-          save();
-        });
-        group.appendChild(btn);
+      const label = group.getAttribute('aria-label') || 'Nota';
+
+      const decBtn = document.createElement('button');
+      decBtn.type = 'button';
+      decBtn.className = 'button-secondary score-step';
+      decBtn.dataset.step = '-1';
+      decBtn.textContent = '−';
+      decBtn.setAttribute('aria-label', `Disminuir ${label}`);
+
+      const trackWrap = document.createElement('div');
+      trackWrap.className = 'range-track-wrap';
+
+      const range = document.createElement('input');
+      range.type = 'range';
+      range.className = 'score-range';
+      range.min = '0';
+      range.max = '10';
+      range.step = '1';
+      range.value = String(Number(group.dataset.value) || 0);
+      range.setAttribute('aria-label', label);
+
+      const ticks = document.createElement('div');
+      ticks.className = 'range-ticks';
+      ticks.setAttribute('aria-hidden', 'true');
+      for (let i = 1; i <= 10; i++) {
+        ticks.appendChild(document.createElement('span'));
       }
+
+      trackWrap.appendChild(range);
+      trackWrap.appendChild(ticks);
+
+      const incBtn = document.createElement('button');
+      incBtn.type = 'button';
+      incBtn.className = 'button-secondary score-step';
+      incBtn.dataset.step = '1';
+      incBtn.textContent = '+';
+      incBtn.setAttribute('aria-label', `Aumentar ${label}`);
+
+      range.addEventListener('input', () => {
+        paintSkillGroup(group, Number(range.value));
+      });
+      range.addEventListener('change', () => {
+        group.dataset.value = String(Number(range.value));
+        save();
+      });
+
+      const stepHandler = (delta) => {
+        const current = Number(group.dataset.value) || 0;
+        const next = Math.max(0, Math.min(10, current + delta));
+        if (next === current) return;
+        group.dataset.value = String(next);
+        save();
+      };
+      decBtn.addEventListener('click', () => stepHandler(-1));
+      incBtn.addEventListener('click', () => stepHandler(1));
+
+      group.appendChild(decBtn);
+      group.appendChild(trackWrap);
+      group.appendChild(incBtn);
+    });
+
+    row.querySelectorAll('[data-attendance]').forEach((button) => {
+      button.addEventListener('click', () => {
+        attendance.value = button.dataset.attendance;
+        attendance.dispatchEvent(new Event('change'));
+      });
     });
 
     attendance.addEventListener('change', () => {
       if (!attendance.value) return;
-      if (attendance.value === 'A') {
+      if (['A', 'J'].includes(attendance.value)) {
         row.querySelectorAll('.scores').forEach((group) => {
           group.dataset.value = 0;
         });
@@ -332,11 +443,22 @@
   if (filterInput) {
     filterInput.addEventListener('input', applyFilter);
   }
+  tabButtons.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      activeTab = btn.dataset.pistaTab || 'all';
+      tabButtons.forEach((other) => {
+        const isCurrent = other === btn;
+        other.setAttribute('aria-pressed', String(isCurrent));
+        other.classList.toggle('button-secondary', !isCurrent);
+      });
+      applyFilter();
+    });
+  });
 
   if (markAllBtn) {
     markAllBtn.addEventListener('click', async () => {
       const targets = rowControllers.filter(
-        (ctrl) => !ctrl.row.hidden && ctrl.row.dataset.locked !== '1' && ctrl.attendance.value === '' && !ctrl.isBusy(),
+        (ctrl) => !ctrl.row.hidden && ctrl.row.dataset.locked !== '1' && ctrl.row.dataset.eligible !== '0' && ctrl.attendance.value === '' && !ctrl.isBusy(),
       );
       if (!targets.length) return;
       const originalText = markAllBtn.textContent;

@@ -58,6 +58,9 @@ class Auditoria(models.Model):
     usuario = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True)
     accion = models.CharField(max_length=250)
     fecha = models.DateTimeField(auto_now_add=True)
+    actor = models.CharField(max_length=150, blank=True, editable=False)
+    ip = models.GenericIPAddressField(null=True, blank=True, editable=False)
+    huella = models.CharField(max_length=64, blank=True, editable=False)
 
 
 class Autorizacion(models.Model):
@@ -70,3 +73,32 @@ class Autorizacion(models.Model):
     hash_documento = models.CharField(max_length=64, blank=True, default='')
     ip_registro = models.GenericIPAddressField(null=True, blank=True)
     creado = models.DateTimeField(auto_now_add=True)
+    registrado_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, editable=False)
+
+
+class VinculoApoderado(models.Model):
+    usuario = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    jugador = models.ForeignKey(Jugador, on_delete=models.CASCADE, related_name='tutores')
+    activo = models.BooleanField(default=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['usuario', 'jugador'], name='tutor_jugador_unico')]
+
+
+class ImportacionPlantel(models.Model):
+    token = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
+    usuario = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    creado = models.DateTimeField(auto_now_add=True)
+    filas = models.JSONField(default=list)
+    consumida = models.BooleanField(default=False)
+
+
+def latest_authorization_pks():
+    """Devuelve los PKs de la versión más reciente de autorización por jugador."""
+    seen = set()
+    pks = []
+    for pk, player_id in Autorizacion.objects.order_by('-creado', '-pk').values_list('pk', 'jugador_id'):
+        if player_id not in seen:
+            seen.add(player_id)
+            pks.append(pk)
+    return pks

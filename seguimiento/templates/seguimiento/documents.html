@@ -52,9 +52,12 @@
             </td>
             <td>
               {{ d.motivo }}<br>
-              <a href="{% url 'archivo_justificativo' d.pk %}">Descargar documento</a>
+              <div class="quick-actions">
+                <a class="button button-secondary button-sm" href="{% url 'archivo_justificativo' d.pk %}?ver=1" target="_blank" rel="noopener">Ver aquí</a>
+                <a href="{% url 'archivo_justificativo' d.pk %}">Descargar documento</a>
+              </div>
               {% if d.hash_documento %}
-                · <small class="muted">SHA-256: <code class="hash-code">{{ d.hash_documento|slice:":10" }}</code></small>
+                <small class="muted">SHA-256: <code class="hash-code">{{ d.hash_documento|slice:":10" }}</code></small>
               {% endif %}
             </td>
             <td>

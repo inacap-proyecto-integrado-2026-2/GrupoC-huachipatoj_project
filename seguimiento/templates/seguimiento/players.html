@@ -3,11 +3,12 @@
 {% block content %}
   <div class="page-header">
     <div>
-      <h1>Plantilla de jugadores</h1>
-      <p class="muted">Datos, categoría, autorización, acceso al portal e historial de cada deportista.</p>
+      <h1>Plantel de jugadores</h1>
+      <p class="muted">Datos, categoría, autorización, apoderado y acceso al portal de cada deportista.</p>
     </div>
     {% if nav_can_sensitive %}
       <div class="quick-actions">
+        <a class="button button-secondary" href="{% url 'importar_plantel' %}">Importar plantel</a>
         <a class="button" href="{% url 'agregar_jugador' %}">+ Agregar jugador</a>
         <a class="button button-secondary" href="{% url 'exportar_jugadores' %}?{{ request.GET.urlencode }}">Exportar CSV</a>
       </div>
@@ -18,7 +19,7 @@
     <form class="toolbar" method="get">
       <label>
         Buscar
-        <input name="q" value="{{ q }}" placeholder="Nombre o RUT" aria-label="Buscar jugador">
+        <input type="search" name="q" value="{{ q }}" data-plantel-search placeholder="Nombre, RUT o apoderado" aria-label="Buscar jugador">
       </label>
       <label>
         Categoría
@@ -30,7 +31,7 @@
         </select>
       </label>
       {{ filters.as_p }}
-      <p role="status">{{ result_count }} resultados{% if result_count == 0 %}: no hay coincidencias{% endif %}.</p>
+      <p role="status" data-plantel-count data-total="{{ result_count }}">{{ result_count }} resultados{% if result_count == 0 %}: no hay coincidencias{% endif %}.</p>
       <a class="button button-secondary" href="{{ request.path }}">Limpiar filtros</a>
       <button type="submit">Aplicar filtros</button>
     </form>
@@ -49,10 +50,10 @@
       </thead>
       <tbody>
         {% for p in jugadores %}
-          <tr>
+          <tr data-plantel-row>
             <td>
               <strong>{{ p.nombre_completo }}</strong><br>
-              <small>{{ p.rut }}</small>
+              <small>{{ p.rut }}</small><br><span class="badge {% if p.activo %}badge-success{% else %}badge-warning{% endif %}">{% if p.activo %}Habilitado para participar{% else %}Pendiente de autorización{% endif %}</span>
             </td>
             <td><span class="badge">{{ p.get_categoria_display }}</span></td>
             <td>
@@ -69,12 +70,16 @@
                 {% else %}
                   <span class="badge">Sin acceso portal</span>
                 {% endif %}
+                {% if p.tiene_tutor %}
+                  <span class="badge badge-info">Apoderado vinculado</span>
+                {% endif %}
               </div>
             </td>
-            <td>{{ p.contacto_emergencia }}</td>
+            <td>{{ p.contacto_emergencia }}{% if nav_can_sensitive %}<br>{{ p.apoderado_nombre|default:"Sin apoderado registrado" }}<br>{{ p.apoderado_telefono }}{% endif %}</td>
             <td>
               <div class="quick-actions">
                 <a class="button button-secondary button-sm" href="{% url 'historial' p.pk %}">Ver evolución</a>
+                {% if nav_is_admin %}<a class="button button-secondary button-sm" href="{% url 'vincular_apoderado' p.pk %}">Vincular apoderado</a>{% endif %}
                 {% if nav_can_sensitive %}
                   <a class="button button-secondary button-sm" href="{% url 'editar_jugador' p.pk %}">Editar</a>
                   <form class="inline" method="post" action="{% url 'acceso_jugador' p.pk %}" {% if p.tiene_cuenta %}data-confirm="¿Generar una nueva clave temporal para {{ p.nombre_completo }}?"{% endif %}>

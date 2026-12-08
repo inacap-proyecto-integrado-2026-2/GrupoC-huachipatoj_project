@@ -1,0 +1,25 @@
+{% extends 'seguimiento/base.html' %}
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1>Importar plantel</h1>
+    <p class="muted">1. Descarga la plantilla. 2. Completa los datos. 3. Revisa la previsualización. 4. Confirma.</p>
+  </div>
+  <div class="quick-actions">
+    <a class="button button-secondary" href="{% url 'plantilla_plantel' 'csv' %}">Descargar plantilla ejemplo (.csv)</a>
+    <a class="button button-secondary" href="{% url 'plantilla_plantel' 'xlsx' %}">Descargar plantilla ejemplo (.xlsx)</a>
+    <a class="button button-secondary" href="{% url 'jugadores' %}">Volver al plantel</a>
+  </div>
+</div>
+<div class="notice">Categorías: ESC (Escuelita), S15 (Sub-15), ADU (Adulta). Fechas: AAAA-MM-DD. RUT con dígito verificador. Para menores: nombre, RUT y teléfono del apoderado obligatorios. Los datos de contacto no crean cuentas ni acreditan consentimiento; los menores quedan pendientes hasta registrar autorización vigente.</div>
+<form method="post" enctype="multipart/form-data" class="card">{% csrf_token %}{{ form.as_p }}<button>Previsualizar sin guardar jugadores</button></form>
+{% if preview %}
+<h2>Previsualización</h2>
+<p role="status">{{ created }} por crear · {{ updated }} por actualizar · {{ errors|length }} filas con error.</p>
+{% if errors %}<div class="notice notice-error"><strong>No se importará ninguna fila hasta corregir todos los errores.</strong><ul>{% for error in errors %}<li>Fila {{ error.numero }}: {{ error.motivo }}</li>{% endfor %}</ul></div>{% endif %}
+<div class="table-wrap table-responsive"><table><thead><tr><th>Fila</th><th>Acción</th><th>Nombre / RUT</th><th>Categoría / nacimiento</th><th>Apoderado</th><th>Contacto / observaciones</th></tr></thead><tbody>
+{% for item in items %}<tr><td>{{ item.numero }}</td><td>{{ item.accion }}</td><td>{{ item.values.nombre_completo }}<br>{{ item.values.rut }}</td><td>{{ item.values.categoria }}<br>{{ item.values.fecha_nacimiento }}</td><td>{{ item.values.apoderado_nombre }}<br>{{ item.values.apoderado_rut }}<br>{{ item.values.apoderado_email }}<br>{{ item.values.apoderado_telefono }}</td><td>{{ item.values.contacto_emergencia }}<br>{{ item.values.observaciones }}</td></tr>{% endfor %}
+</tbody></table></div>
+{% if token %}<form method="post" class="card" data-confirm="¿Confirmas la importación de todo el lote revisado?">{% csrf_token %}<input type="hidden" name="confirmar" value="{{ token }}"><p>Esta previsualización vence en 30 minutos. Se guardará el lote completo o ninguno.</p><button>Confirmar importación</button></form>{% endif %}
+{% endif %}
+{% endblock %}

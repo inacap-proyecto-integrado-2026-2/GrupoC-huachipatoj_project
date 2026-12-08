@@ -7,7 +7,7 @@
       <p class="muted">Resumen operativo del club · {{ today|date:"d/m/Y" }}</p>
     </div>
     <div class="quick-actions">
-      <a class="button" href="{% url 'pista' %}">Evaluación en pista</a>
+      <a class="button" href="{% url 'pista' %}">Asistencia en cancha</a>
       <a class="button button-secondary" href="{% url 'programar_clase' %}">+ Programar clase</a>
       {% if nav_can_sensitive %}
         <a class="button button-secondary" href="{% url 'agregar_jugador' %}">+ Agregar jugador</a>
@@ -19,7 +19,7 @@
   <section class="kpi-grid" aria-label="Indicadores principales">
     <a class="kpi-card" href="{% url 'jugadores' %}">
       <div class="kpi-top">
-        <span class="kpi-label">Deportistas activos</span>
+        <span class="kpi-label">Deportistas registrados</span>
         <span class="kpi-icon" aria-hidden="true">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/></svg>
         </span>
@@ -154,7 +154,7 @@
         <section class="card">
           <div class="card-header">
             <h2>Justificativos pendientes</h2>
-            <a href="{% url 'justificativos' %}">Ver todos</a>
+            <a href="{% url 'justificativos' %}?estado=pendiente">Ver pendientes</a>
           </div>
           {% if pending_docs %}
             <div class="item-list">
@@ -164,7 +164,7 @@
                     <span class="item-title">{{ d.evaluacion.jugador.nombre_completo }}</span>
                     <small>{{ d.evaluacion.clase.fecha }} · {{ d.motivo|truncatechars:45 }}</small>
                   </div>
-                  <a class="button button-secondary button-sm" href="{% url 'justificativos' %}">Revisar</a>
+                  <a class="button button-secondary button-sm" href="{% url 'justificativos' %}?estado=pendiente">Revisar</a>
                 </div>
               {% endfor %}
             </div>
@@ -176,7 +176,7 @@
         <section class="card">
           <div class="card-header">
             <h2>Autorizaciones por revisar</h2>
-            <a href="{% url 'autorizaciones' %}">Ver todas</a>
+            <a href="{% url 'autorizaciones' %}?estado=pendiente">Ver pendientes</a>
           </div>
           {% if pending_auths %}
             <div class="item-list">

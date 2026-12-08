@@ -6,6 +6,8 @@ from .models import ClaseEntrenamiento
 class InputSecurityTests(TestCase):
     def setUp(self):
         self.staff = User.objects.create_user('seguridad', is_staff=True)
+        from .roles import assign_staff_role, ROL_ENTRENADOR
+        assign_staff_role(self.staff, ROL_ENTRENADOR)
         self.client.force_login(self.staff)
 
     def test_invalid_session_identifiers(self):

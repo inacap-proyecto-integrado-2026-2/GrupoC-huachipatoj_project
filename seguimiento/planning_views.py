@@ -6,12 +6,14 @@ from django import forms
 from django.contrib import messages
 from django.db import transaction
 from django.db.models import Q
-from django.http import HttpResponse, FileResponse
+from django.http import HttpResponse
 from django.shortcuts import render, redirect, get_object_or_404
 from django.urls import reverse
 from django.utils import timezone
+from django.views.decorators.http import require_POST
 from .models import ClaseEntrenamiento, Evaluacion, Jugador, Autorizacion
-from .pilot_views import coach, coach_titular, log, DocumentForm, _csv_safe, _sha256_file, _client_ip
+from .pilot_models import latest_authorization_pks
+from .pilot_views import coach, coach_titular, log, DocumentForm, _csv_safe, _sha256_file, _client_ip, _private_file_response
 
 
 class SessionForm(forms.ModelForm):
@@ -64,10 +66,26 @@ class SessionForm(forms.ModelForm):
 @coach
 def session_edit(request, pk=None):
     instance = get_object_or_404(ClaseEntrenamiento, pk=pk) if pk else None
+    initial = {}
+    if not instance:
+        initial_day = timezone.localdate()
+        raw_day = request.GET.get('fecha', '')
+        if raw_day:
+            try:
+                parsed = date.fromisoformat(raw_day)
+                if 2 <= parsed.year <= 9998:
+                    initial_day = parsed
+            except ValueError:
+                pass
+        initial = {
+            'fecha': initial_day,
+            'estado': 'programada',
+            'profesor': request.user.get_full_name() or request.user.username,
+        }
     form = SessionForm(
         request.POST if request.method == 'POST' else None,
         instance=instance,
-        initial=({'fecha': timezone.localdate(), 'estado': 'programada', 'profesor': request.user.get_full_name() or request.user.username} if not instance else {}),
+        initial=initial,
     )
     # Las clases históricas sin categoría pueden conservar ese dato desconocido.
     if instance and not instance.categoria:
@@ -135,6 +153,22 @@ def session_delete(request, pk):
             'cancel_url': reverse('calendario') + f'?fecha={target.fecha.isoformat()}',
         },
     )
+
+
+@coach
+@require_POST
+def session_mark_realized(request, pk):
+    session = get_object_or_404(ClaseEntrenamiento, pk=pk)
+    if session.fecha > timezone.localdate():
+        messages.error(request, 'Una clase futura no puede marcarse realizada.')
+    elif session.estado == 'cancelada':
+        messages.error(request, 'Una clase cancelada conserva su historial y no se reabre aquí.')
+    elif session.estado == 'programada':
+        session.estado = 'realizada'
+        session.save(update_fields=['estado'])
+        log(request, f'Marcó clase {session.pk} como realizada desde pista')
+        messages.success(request, 'Clase marcada como realizada. Ya puedes registrar asistencia y notas.')
+    return redirect(f"{reverse('pista')}?sesion={session.pk}")
 
 
 @coach
@@ -250,7 +284,10 @@ class AuthorizationForm(forms.ModelForm):
 def authorizations(request):
     q = request.GET.get('q', '').strip()
     estado = request.GET.get('estado', '').strip()
+    historial = request.GET.get('historial', '').strip() == '1'
     rows = Autorizacion.objects.select_related('jugador').order_by('-fecha', '-id')
+    if not historial:
+        rows = rows.filter(pk__in=latest_authorization_pks())
     if q:
         rows = rows.filter(
             Q(jugador__nombre_completo__icontains=q)
@@ -268,6 +305,7 @@ def authorizations(request):
             'autorizaciones': rows,
             'q': q,
             'estado': estado,
+            'historial': historial,
             'estados': Autorizacion._meta.get_field('estado').choices,
         },
     )
@@ -276,7 +314,6 @@ def authorizations(request):
 @coach_titular
 def authorization_edit(request, pk=None):
     instance = get_object_or_404(Autorizacion, pk=pk) if pk else None
-    old_file_name = instance.archivo.name if instance and instance.archivo else None
     form = AuthorizationForm(
         request.POST if request.method == 'POST' else None,
         request.FILES or None,
@@ -284,19 +321,19 @@ def authorization_edit(request, pk=None):
         initial=({'fecha': timezone.localdate(), 'responsable': request.user.get_full_name() or request.user.username} if not instance else {}),
     )
     if request.method == 'POST' and form.is_valid():
-        obj = form.save(commit=False)
-        if 'archivo' in form.changed_data:
-            obj.hash_documento = _sha256_file(form.cleaned_data['archivo'])
-        if not instance or 'archivo' in form.changed_data:
+        with transaction.atomic():
+            Jugador.objects.select_for_update().get(pk=form.cleaned_data['jugador'].pk)
+            # Cada cambio crea una nueva evidencia. No se sobrescriben archivos ni metadatos.
+            obj = form.save(commit=False)
+            if instance:
+                obj.pk = None
+            if 'archivo' in form.changed_data:
+                obj.hash_documento = _sha256_file(form.cleaned_data['archivo'])
             obj.ip_registro = _client_ip(request)
-        obj.save()
-        if 'archivo' in form.changed_data and old_file_name and old_file_name != obj.archivo.name:
-            try:
-                obj.archivo.storage.delete(old_file_name)
-            except Exception:
-                pass
-        log(request, f'Guardó autorización {obj.pk}: {obj.estado}')
-        messages.success(request, f'Autorización de {obj.jugador.nombre_completo} guardada ({obj.get_estado_display()}).')
+            obj.registrado_por = request.user
+            obj.save()
+            log(request, f'Registró versión de autorización {obj.pk}: {obj.estado}')
+        messages.success(request, 'Autorización registrada. Se conserva la evidencia anterior.')
         return redirect('autorizaciones')
     return render(
         request,
@@ -313,8 +350,7 @@ def authorization_edit(request, pk=None):
 @coach_titular
 def authorization_file(request, pk):
     obj = get_object_or_404(Autorizacion, pk=pk)
-    log(request, f'Descargó autorización {pk}')
-    return FileResponse(obj.archivo.open('rb'), as_attachment=True, filename=f'autorizacion-{pk}.{obj.archivo.name.rsplit(".", 1)[-1]}')
+    return _private_file_response(request, obj.archivo, 'autorizacion', pk, 'autorización')
 
 
 class ReportForm(forms.Form):

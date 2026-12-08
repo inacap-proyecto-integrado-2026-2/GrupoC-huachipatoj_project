@@ -22,7 +22,7 @@ load_dotenv(BASE_DIR / '.env')
 IS_VERCEL = bool(os.environ.get('VERCEL') or os.environ.get('VERCEL_ENV'))
 
 # SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = os.environ.get('DEBUG', 'False' if IS_VERCEL else 'True') == 'True'
+DEBUG = not IS_VERCEL and os.environ.get('DEBUG', 'True') == 'True'
 
 # Solo desarrollo local con DEBUG permite la clave histórica de respaldo.
 # Vercel exige una clave propia incluso si DEBUG se activa por error.
@@ -40,7 +40,7 @@ elif not SECRET_KEY.strip():
 
 ALLOWED_HOSTS = [
     h.strip()
-    for h in os.environ.get('ALLOWED_HOSTS', '.vercel.app,127.0.0.1,localhost').split(',')
+    for h in os.environ.get('ALLOWED_HOSTS', 'huachipato-cdh.vercel.app,127.0.0.1,localhost').split(',')
     if h.strip()
 ]
 if os.environ.get('VERCEL_URL') and os.environ['VERCEL_URL'] not in ALLOWED_HOSTS:
@@ -48,7 +48,7 @@ if os.environ.get('VERCEL_URL') and os.environ['VERCEL_URL'] not in ALLOWED_HOST
 
 CSRF_TRUSTED_ORIGINS = [
     o.strip()
-    for o in os.environ.get('CSRF_TRUSTED_ORIGINS', 'https://*.vercel.app').split(',')
+    for o in os.environ.get('CSRF_TRUSTED_ORIGINS', 'https://huachipato-cdh.vercel.app').split(',')
     if o.strip()
 ]
 if os.environ.get('VERCEL_URL'):
@@ -149,9 +149,7 @@ if DATABASE_URL:
                 db_config['ENGINE'] = 'django_pg8000'
                 sslmode = db_config.setdefault('OPTIONS', {}).pop('sslmode', None)
                 if sslmode and sslmode != 'disable':
-                    ssl_ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
-                    ssl_ctx.check_hostname = False
-                    ssl_ctx.verify_mode = ssl.CERT_NONE
+                    ssl_ctx = ssl.create_default_context(cafile=os.environ.get('DATABASE_SSL_CA') or None)
                     db_config['OPTIONS']['ssl_context'] = ssl_ctx
     DATABASES = {'default': db_config}
 else:

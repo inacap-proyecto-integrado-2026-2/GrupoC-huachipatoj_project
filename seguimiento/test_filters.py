@@ -10,6 +10,8 @@ class FilterTests(TestCase):
         self.factory = RequestFactory()
         self.player = Jugador.objects.create(rut='DEMO-F', nombre_completo='Filtro', fecha_nacimiento='2010-01-01', contacto_emergencia='123')
         self.staff = User.objects.create_user('staff', is_staff=True)
+        from .roles import assign_staff_role, ROL_ENTRENADOR
+        assign_staff_role(self.staff, ROL_ENTRENADOR)
         self.client.force_login(self.staff)
 
     def test_date_boundaries_and_overdue(self):

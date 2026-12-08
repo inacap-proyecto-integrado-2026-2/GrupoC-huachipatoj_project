@@ -12,14 +12,15 @@ from django.contrib.auth.decorators import login_required
 from django.contrib.auth.models import User
 from django.core.exceptions import PermissionDenied
 from django.db import transaction, IntegrityError
-from django.db.models import Count, Q
+from django.db.models import Count, Q, Prefetch
 from django.http import JsonResponse, FileResponse, HttpResponse
 from django.shortcuts import render, redirect, get_object_or_404
 from django.templatetags.static import static
 from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
-from .models import Jugador, ClaseEntrenamiento, Evaluacion, Justificativo, Equipo, Prestamo, Rutina, Auditoria, Autorizacion
+from .models import Jugador, ClaseEntrenamiento, Evaluacion, Justificativo, Equipo, Prestamo, Rutina, Auditoria, Autorizacion, VinculoApoderado
+from .pilot_models import latest_authorization_pks
 from .forms import JugadorForm
 from .roles import (
     ROL_ADMIN,
@@ -40,7 +41,7 @@ def coach(view):
     @login_required
     @wraps(view)
     def wrapped(request, *args, **kwargs):
-        if not request.user.is_staff:
+        if not request.user.is_staff or get_user_role(request.user) not in VALID_STAFF_ROLE_CODES:
             raise PermissionDenied
         return view(request, *args, **kwargs)
     return wrapped
@@ -51,12 +52,33 @@ club_admin = role_required(ROL_ADMIN)
 
 
 def log(request, text):
-    Auditoria.objects.create(usuario=request.user, accion=text[:250])
+    actor = request.user.get_username()
+    ip = _client_ip(request)
+    stamp = timezone.now().isoformat()
+    digest = hashlib.sha256(f'{stamp}|{actor}|{ip}|{text[:250]}'.encode()).hexdigest()
+    Auditoria.objects.create(usuario=request.user, accion=text[:250], actor=actor, ip=ip, huella=digest)
+
+
+def _private_file_response(request, file_field, prefix, pk, entity_label):
+    """Sirve respaldos privados en descarga o vista previa inline sin caché."""
+    inline = request.GET.get('ver') == '1'
+    ext = file_field.name.rsplit('.', 1)[-1].lower()
+    mime = 'application/pdf' if ext == 'pdf' else 'image/jpeg'
+    action = 'Consultó' if inline else 'Descargó'
+    log(request, f'{action} {entity_label} {pk}')
+    response = FileResponse(
+        file_field.open('rb'),
+        as_attachment=not inline,
+        filename=f'{prefix}-{pk}.{ext}',
+        content_type=mime,
+    )
+    response['Cache-Control'] = 'private, no-store'
+    return response
 
 
 def _csv_safe(value):
     text = '' if value is None else str(value)
-    if text and text[0] in ('=', '+', '-', '@', '\t', '\r'):
+    if text and (text[0] in ('\t', '\r', '\n') or text.lstrip().startswith(('=', '+', '-', '@'))):
         return "'" + text
     return text
 
@@ -78,7 +100,8 @@ def _sha256_file(file_obj):
 
 
 def _client_ip(request):
-    forwarded = request.META.get('HTTP_X_FORWARDED_FOR', '')
+    from django.conf import settings
+    forwarded = request.META.get('HTTP_X_FORWARDED_FOR', '') if settings.IS_VERCEL else ''
     candidate = forwarded.split(',')[0].strip() if forwarded else request.META.get('REMOTE_ADDR', '').strip()
     if not candidate:
         return None
@@ -131,9 +154,9 @@ def _student_justificable_evaluaciones(player):
 
 
 def _filtered_players(q, categoria):
-    qs = Jugador.objects.order_by('nombre_completo')
+    qs = Jugador.objects.prefetch_related(Prefetch('autorizacion_set', queryset=Autorizacion.objects.order_by('-creado', '-pk'), to_attr='consentimientos')).order_by('nombre_completo')
     if q:
-        qs = qs.filter(Q(nombre_completo__icontains=q) | Q(rut__icontains=q))
+        qs = qs.filter(Q(nombre_completo__icontains=q) | Q(rut__icontains=q) | Q(apoderado_nombre__icontains=q))
     if categoria:
         qs = qs.filter(categoria=categoria)
     return qs
@@ -143,7 +166,7 @@ def _latest_auth_map(players):
     auth_by_player = {}
     if not players:
         return auth_by_player
-    for auth in Autorizacion.objects.filter(jugador__in=players).order_by('-fecha', '-id'):
+    for auth in Autorizacion.objects.filter(jugador__in=players).order_by('-creado', '-id'):
         if auth.jugador_id not in auth_by_player:
             auth_by_player[auth.jugador_id] = auth
     return auth_by_player
@@ -161,7 +184,7 @@ def pista(request):
         if request.GET.get('sesion')
         else (sessions.filter(fecha__lte=timezone.localdate()).first() or sessions.first())
     )
-    players_qs = Jugador.objects.order_by('nombre_completo')
+    players_qs = _filtered_players('', '')
     if session and session.categoria:
         players_qs = players_qs.filter(Q(categoria=session.categoria) | Q(evaluacion__clase=session)).distinct()
     category = request.GET.get('categoria', '')
@@ -187,6 +210,7 @@ def pista(request):
             'categorias': Jugador.CATEGORIAS,
             'categoria': category,
             'bloqueada': bool(session and (session.estado != 'realizada' or session.fecha > timezone.localdate())),
+            'puede_iniciar': bool(session and session.estado == 'programada' and session.fecha <= timezone.localdate()),
         },
     )
 
@@ -195,7 +219,9 @@ def pista(request):
 def home(request):
     today = timezone.localdate()
     if not request.user.is_staff:
-        player = Jugador.objects.filter(rut=request.user.username).first()
+        from .guardian_views import portal_players, selected_player
+        children = portal_players(request.user)
+        player = selected_player(request, children)
         evals_asc = (
             list(Evaluacion.objects.filter(jugador=player).select_related('clase').order_by('clase__fecha', 'id'))
             if player
@@ -236,7 +262,7 @@ def home(request):
             else []
         )
         autorizacion_actual = (
-            Autorizacion.objects.filter(jugador=player).order_by('-fecha', '-id').first()
+            Autorizacion.objects.filter(jugador=player).order_by('-creado', '-id').first()
             if player
             else None
         )
@@ -244,7 +270,7 @@ def home(request):
             request,
             'seguimiento/student.html',
             {
-                'player': player,
+                'player': player, 'portal_players': children, 'can_complete_routines': bool(player and player.rut == request.user.username),
                 'evaluaciones': list(reversed(evals_asc)),
                 'chart': chart,
                 'rutinas': routines_list,
@@ -260,6 +286,8 @@ def home(request):
                 'has_pending_evals': _student_justificable_evaluaciones(player).exists() if player else False,
             },
         )
+    if get_user_role(request.user) not in VALID_STAFF_ROLE_CODES:
+        raise PermissionDenied
     if 'sesion' in request.GET:
         return pista(request)
 
@@ -307,7 +335,7 @@ def home(request):
         pending_docs_count = pending_docs_qs.count()
         pending_docs = list(pending_docs_qs[:5])
 
-        pending_auth_qs = Autorizacion.objects.filter(estado='pendiente').select_related('jugador').order_by('-creado')
+        pending_auth_qs = Autorizacion.objects.filter(pk__in=latest_authorization_pks(), estado='pendiente').select_related('jugador').order_by('-creado')
         pending_auth_count = pending_auth_qs.count()
         pending_auths = list(pending_auth_qs[:5])
     else:
@@ -390,20 +418,30 @@ def save_score(request):
         if not isinstance(data, dict):
             raise ValueError
         attendance = data['asistencia']
-        if attendance not in ('P', 'A', 'T'):
+        if attendance not in ('P', 'A', 'T', 'J'):
             raise ValueError
         notes = {k: data[k] for k in ('nota_frenado', 'nota_pase', 'nota_tiro')}
         if any(type(v) is not int or not 0 <= v <= 10 for v in notes.values()):
             raise ValueError
-        if attendance == 'A':
+        if attendance in ('A', 'J'):
             notes = dict.fromkeys(notes, 0)
+        for key in ('jugador', 'sesion'):
+            if type(data[key]) is not int or not 0 < data[key] <= 9223372036854775807:
+                raise ValueError
         player = get_object_or_404(Jugador, pk=data['jugador'])
         session = get_object_or_404(ClaseEntrenamiento, pk=data['sesion'])
         if session.estado != 'realizada' or session.fecha > timezone.localdate():
             return JsonResponse({'error': 'Marca la clase como realizada antes de evaluar.'}, status=409)
         if session.categoria and player.categoria != session.categoria and not Evaluacion.objects.filter(jugador=player, clase=session).exists():
             return JsonResponse({'error': 'El jugador no pertenece a esta categoría.'}, status=400)
+        if attendance == 'J' and not can_manage_sensitive(request.user):
+            raise PermissionDenied
+        if attendance == 'J' and not Justificativo.objects.filter(evaluacion__jugador=player, evaluacion__clase=session, estado='aprobado').exists():
+            return JsonResponse({'error': 'Primero registra la ausencia y aprueba su justificativo.'}, status=409)
         with transaction.atomic():
+            player = Jugador.objects.select_for_update().get(pk=player.pk)
+            if attendance in ('P', 'T') and not player.activo:
+                return JsonResponse({'error': 'Menor pendiente de autorización vigente. No puede participar.'}, status=409)
             existing = Evaluacion.objects.filter(jugador=player, clase=session).first()
             if existing and existing.asistencia == 'J':
                 return JsonResponse({'error': 'La ausencia ya está justificada.'}, status=409)
@@ -427,8 +465,14 @@ def players(request):
     account_ruts = set(User.objects.filter(username__in=ruts).values_list('username', flat=True)) if ruts else set()
     sensitive = can_manage_sensitive(request.user)
     auth_by_player = _latest_auth_map(rows) if sensitive else {}
+    tutor_player_ids = (
+        set(VinculoApoderado.objects.filter(jugador_id__in=[p.pk for p in rows], activo=True).values_list('jugador_id', flat=True))
+        if rows
+        else set()
+    )
     for p in rows:
         p.tiene_cuenta = p.rut in account_ruts
+        p.tiene_tutor = p.pk in tutor_player_ids
         p.ultima_autorizacion = auth_by_player.get(p.pk)
     return render(
         request,
@@ -552,10 +596,19 @@ def history(request, pk):
             'chart': chart,
             'rutinas': Rutina.objects.filter(jugador=player).order_by('-fecha'),
             'tiene_cuenta': User.objects.filter(username=player.rut).exists(),
-            'autorizacion_actual': Autorizacion.objects.filter(jugador=player).order_by('-fecha', '-id').first() if sensitive else None,
+            'autorizacion_actual': Autorizacion.objects.filter(jugador=player).order_by('-creado', '-id').first() if sensitive else None,
             'current_month': timezone.localdate().strftime('%Y-%m'),
         },
     )
+
+
+@coach
+def evaluations(request):
+    rows = _filtered_players(request.GET.get('q', '').strip(), request.GET.get('categoria', ''))
+    return render(request, 'seguimiento/evaluations.html', {
+        'jugadores': rows, 'categorias': Jugador.CATEGORIAS,
+        'q': request.GET.get('q', ''), 'categoria': request.GET.get('categoria', ''),
+    })
 
 
 class DocumentForm(forms.ModelForm):
@@ -654,7 +707,8 @@ def document_add(request):
 def student_document_add(request):
     if request.user.is_staff:
         return redirect('nuevo_justificativo')
-    player = Jugador.objects.filter(rut=request.user.username).first()
+    from .guardian_views import portal_players, selected_player
+    player = selected_player(request, portal_players(request.user))
     if not player:
         messages.warning(request, 'Tu usuario no está vinculado a un deportista registrado.')
         return redirect('panel_entrenador')
@@ -684,8 +738,7 @@ def student_document_add(request):
 @coach_titular
 def document_file(request, pk):
     doc = get_object_or_404(Justificativo, pk=pk)
-    log(request, f'Descargó justificativo {pk}')
-    return FileResponse(doc.archivo.open('rb'), as_attachment=True, filename=f'justificativo-{pk}.{doc.archivo.name.rsplit(".", 1)[-1]}')
+    return _private_file_response(request, doc.archivo, 'justificativo', pk, 'justificativo')
 
 
 @coach_titular
@@ -819,7 +872,7 @@ def routines(request):
     categoria = request.GET.get('categoria', '').strip()
     estado = request.GET.get('estado', '').strip()
     qs = Rutina.objects.select_related('jugador').order_by('completada', '-fecha')
-    if jugador_id.isdigit():
+    if jugador_id.isascii() and jugador_id.isdecimal() and len(jugador_id) <= 18:
         qs = qs.filter(jugador_id=int(jugador_id))
     if categoria:
         qs = qs.filter(jugador__categoria=categoria)
@@ -888,9 +941,21 @@ def audit_log(request):
     qs = Auditoria.objects.select_related('usuario').order_by('-fecha', '-id')
     if q:
         qs = qs.filter(accion__icontains=q)
-    if usuario_id.isdigit():
+    if usuario_id.isascii() and usuario_id.isdecimal() and len(usuario_id) <= 18:
         qs = qs.filter(usuario_id=int(usuario_id))
     qs, filters = apply_filters(request, qs, 'audit')
+    if request.GET.get('formato') == 'csv':
+        response = HttpResponse(content_type='text/csv; charset=utf-8')
+        response['Content-Disposition'] = 'attachment; filename="Huachipato-auditoria.csv"'
+        response['Cache-Control'] = 'private, no-store'
+        response.write('\ufeff')
+        writer = csv.writer(response)
+        writer.writerow(['Fecha', 'Actor', 'Acción', 'IP', 'Huella'])
+        for row in qs[:5000]:
+            writer.writerow([row.fecha.isoformat(), _csv_safe(row.actor or (row.usuario.username if row.usuario else 'Sistema')),
+                             _csv_safe(row.accion), row.ip or '', row.huella])
+        log(request, 'Exportó auditoría CSV (máximo 5000 registros)')
+        return response
     return render(
         request,
         'seguimiento/audit.html',

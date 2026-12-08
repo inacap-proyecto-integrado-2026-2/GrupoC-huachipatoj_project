@@ -13,6 +13,8 @@ from .report_pdf import report_data, mean
 class PlanningTests(TestCase):
     def setUp(self):
         self.user=User.objects.create_user('entrenador',is_staff=True)
+        from .roles import assign_staff_role, ROL_ENTRENADOR
+        assign_staff_role(self.user, ROL_ENTRENADOR)
         self.student=User.objects.create_user('DEMO-TEST')
         self.player=Jugador.objects.create(rut='DEMO-TEST',nombre_completo='Alumno prueba',categoria='S15',fecha_nacimiento='2012-01-01',contacto_emergencia='DEMO')
         self.client.force_login(self.user)
@@ -76,11 +78,13 @@ class PlanningTests(TestCase):
             self.assertEqual(self.client.post('/autorizaciones/nueva/',{**data,'archivo':file}).status_code,302)
             obj=Autorizacion.objects.get();data['estado']='revocada'
             self.assertEqual(self.client.post(f'/autorizaciones/{obj.pk}/editar/',data).status_code,302)
-            obj.refresh_from_db();self.assertEqual(obj.estado,'revocada')
+            obj.refresh_from_db();self.assertEqual(obj.estado,'pendiente')
+            self.assertEqual(Autorizacion.objects.latest('pk').estado, 'revocada')
             response=self.client.get(f'/autorizaciones/{obj.pk}/archivo/');self.assertEqual(response.status_code,200);response.close()
             self.client.force_login(self.student)
             self.assertEqual(self.client.get(f'/autorizaciones/{obj.pk}/archivo/').status_code,403)
     def test_score_preserves_comment_and_snapshot(self):
+        Autorizacion.objects.create(jugador=self.player, apoderado='Tutor', fecha=self.today, responsable='Coach', estado='vigente', archivo='test.pdf')
         s=self.session();e=self.evaluation(s,observacion_privada='Privada')
         data=dict(jugador=self.player.pk,sesion=s.pk,asistencia='P',nota_frenado=9,nota_pase=7,nota_tiro=8)
         self.client.post('/evaluaciones/guardar/',json.dumps(data),content_type='application/json')
@@ -118,3 +122,62 @@ class PlanningTests(TestCase):
         scheduled_student = self.session(estado='programada', fecha=self.today + timedelta(days=3))
         self.client.force_login(self.student)
         self.assertEqual(self.client.post(f'/clases/{scheduled_student.pk}/eliminar/').status_code, 403)
+
+    def test_calendar_day_shortcut_prefills_valid_date_and_ignores_invalid(self):
+        target_day = self.today + timedelta(days=5)
+        cal_res = self.client.get('/calendario/')
+        self.assertContains(cal_res, f'/clases/nueva/?fecha={target_day.isoformat()}')
+        form_res = self.client.get(f'/clases/nueva/?fecha={target_day.isoformat()}')
+        self.assertEqual(form_res.status_code, 200)
+        self.assertEqual(form_res.context['form'].initial['fecha'], target_day)
+        for bad_date in ('invalida', '9999-12-31', '0001-01-01'):
+            fallback_res = self.client.get(f'/clases/nueva/?fecha={bad_date}')
+            self.assertEqual(fallback_res.status_code, 200)
+            self.assertEqual(fallback_res.context['form'].initial['fecha'], self.today)
+
+    def test_mark_realized_from_pista_and_guard_future_or_cancelled(self):
+        s_today = self.session(estado='programada', fecha=self.today)
+        self.assertContains(self.client.get(f'/pista/?sesion={s_today.pk}'), f'/clases/{s_today.pk}/realizar/')
+        res = self.client.post(f'/clases/{s_today.pk}/realizar/')
+        self.assertRedirects(res, f'/pista/?sesion={s_today.pk}')
+        s_today.refresh_from_db()
+        self.assertEqual(s_today.estado, 'realizada')
+
+        s_future = self.session(estado='programada', fecha=self.today + timedelta(days=2))
+        self.client.post(f'/clases/{s_future.pk}/realizar/')
+        s_future.refresh_from_db()
+        self.assertEqual(s_future.estado, 'programada')
+
+        s_cancel = self.session(estado='cancelada', fecha=self.today)
+        self.client.post(f'/clases/{s_cancel.pk}/realizar/')
+        s_cancel.refresh_from_db()
+        self.assertEqual(s_cancel.estado, 'cancelada')
+
+        self.client.force_login(self.student)
+        self.assertEqual(self.client.post(f'/clases/{s_today.pk}/realizar/').status_code, 403)
+
+    def test_inline_document_preview_and_latest_authorization_filter(self):
+        with tempfile.TemporaryDirectory() as tmp, override_settings(MEDIA_ROOT=tmp):
+            file1 = SimpleUploadedFile('auth1.pdf', b'%PDF-1.4\n%%EOF', content_type='application/pdf')
+            self.client.post('/autorizaciones/nueva/', {
+                'jugador': self.player.pk, 'apoderado': 'Tutor', 'fecha': str(self.today),
+                'responsable': 'Coach', 'estado': 'pendiente', 'archivo': file1,
+            })
+            v1 = Autorizacion.objects.get()
+            self.assertEqual(self.client.get('/').context['nav_pending_auth'], 1)
+            file2 = SimpleUploadedFile('auth2.pdf', b'%PDF-1.4\n%%EOF', content_type='application/pdf')
+            self.client.post(f'/autorizaciones/{v1.pk}/editar/', {
+                'jugador': self.player.pk, 'apoderado': 'Tutor', 'fecha': str(self.today),
+                'responsable': 'Coach', 'estado': 'vigente', 'archivo': file2,
+            })
+            self.assertEqual(self.client.get('/').context['nav_pending_auth'], 0)
+            self.assertEqual(self.client.get('/autorizaciones/').context['result_count'], 1)
+            self.assertEqual(self.client.get('/autorizaciones/?estado=pendiente').context['result_count'], 0)
+            self.assertEqual(self.client.get('/autorizaciones/?historial=1').context['result_count'], 2)
+
+            v2 = Autorizacion.objects.latest('pk')
+            preview = self.client.get(f'/autorizaciones/{v2.pk}/archivo/?ver=1')
+            self.assertEqual(preview.status_code, 200)
+            self.assertTrue(preview['Content-Disposition'].startswith('inline;'))
+            self.assertEqual(preview['Cache-Control'], 'private, no-store')
+            preview.close()

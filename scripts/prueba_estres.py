@@ -43,6 +43,7 @@ from pypdf import PdfReader  # noqa: E402
 
 from seguimiento.models import (  # noqa: E402
     Auditoria,
+    Autorizacion,
     ClaseEntrenamiento,
     Equipo,
     Evaluacion,
@@ -134,6 +135,17 @@ def run_stress_suite():
         ]
         Jugador.objects.bulk_create(players)
         players = list(Jugador.objects.order_by('id'))
+        Autorizacion.objects.bulk_create([
+            Autorizacion(
+                jugador=p,
+                apoderado='Apoderado Estrés',
+                fecha=today,
+                responsable='Waldo Rivas',
+                estado='vigente',
+                archivo='autorizacion-estres.pdf',
+            )
+            for p in players
+        ])
 
         sessions = []
         for s_idx in range(24):

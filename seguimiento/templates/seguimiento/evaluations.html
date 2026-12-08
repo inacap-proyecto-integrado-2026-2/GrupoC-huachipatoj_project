@@ -1,0 +1,29 @@
+{% extends 'seguimiento/base.html' %}
+{% block content %}
+  <div class="page-header">
+    <div>
+      <h1>Evaluaciones y métricas técnicas</h1>
+      <p class="muted">Selecciona un jugador para consultar notas, asistencia, rutinas y evolución histórica.</p>
+    </div>
+  </div>
+  <div class="card">
+    <form class="toolbar" method="get">
+      <label>
+        Nombre o RUT
+        <input name="q" value="{{ q }}" placeholder="Buscar deportista">
+      </label>
+      <label>
+        Categoría
+        <select name="categoria">
+          <option value="">Todas</option>
+          {% for code, label in categorias %}
+            <option value="{{ code }}" {% if categoria == code %}selected{% endif %}>{{ label }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <a class="button button-secondary" href="{% url 'evaluaciones' %}">Limpiar</a>
+      <button type="submit">Buscar</button>
+    </form>
+  </div>
+  <div class="routine-grid">{% for p in jugadores %}<article class="card"><h2>{{ p.nombre_completo }}</h2><p>{{ p.get_categoria_display }}</p><a class="button" href="{% url 'historial' p.pk %}">Ver evolución</a></article>{% empty %}<p class="card empty">Aún no hay jugadores para estos filtros. <a href="{% url 'jugadores' %}">Ir al plantel</a></p>{% endfor %}</div>
+{% endblock %}

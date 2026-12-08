@@ -12,6 +12,28 @@ class Jugador(models.Model):
     categoria = models.CharField(max_length=3, choices=CATEGORIAS, default='S15')
     fecha_nacimiento = models.DateField()
     contacto_emergencia = models.CharField(max_length=15)
+    apoderado_nombre = models.CharField(max_length=150, blank=True)
+    apoderado_rut = models.CharField(max_length=12, blank=True)
+    apoderado_email = models.EmailField(blank=True)
+    apoderado_telefono = models.CharField(max_length=15, blank=True)
+
+    @property
+    def es_menor(self):
+        from datetime import date
+        born = date.fromisoformat(self.fecha_nacimiento) if isinstance(self.fecha_nacimiento, str) else self.fecha_nacimiento
+        today = timezone.localdate()
+        return today.year - born.year - ((today.month, today.day) < (born.month, born.day)) < 18
+
+    @property
+    def activo(self):
+        """Habilitación deportiva calculada; no altera cuentas ni historial."""
+        if not self.es_menor:
+            return True
+        if hasattr(self, 'consentimientos'):
+            auth = self.consentimientos[0] if self.consentimientos else None
+        else:
+            auth = self.autorizacion_set.order_by('-creado', '-pk').first()
+        return bool(auth and auth.estado == 'vigente' and auth.archivo and auth.fecha <= timezone.localdate())
     observaciones = models.TextField(blank=True, null=True, default="Sin observaciones registradas.") # <-- Campo nuevo para las notas del profesor
 
     def __str__(self):
@@ -44,4 +66,4 @@ class Evaluacion(models.Model):
 
     class Meta:
         unique_together = ('jugador', 'clase')
-from .pilot_models import Justificativo, Equipo, Prestamo, Rutina, Auditoria, Autorizacion
+from .pilot_models import Justificativo, Equipo, Prestamo, Rutina, Auditoria, Autorizacion, VinculoApoderado, ImportacionPlantel

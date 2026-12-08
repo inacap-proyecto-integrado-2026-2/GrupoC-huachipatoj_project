@@ -49,7 +49,10 @@
         {% for week in grid %}
           {% for day, items, current in week %}
             <section class="calendar-day {% if not current %}muted{% endif %}">
-              <strong>{{ day|date:'D d/m' }}</strong>
+              <div class="calendar-day-head">
+                <strong>{{ day|date:'D d/m' }}</strong>
+                <a class="calendar-add" href="{% url 'programar_clase' %}?fecha={{ day|date:'Y-m-d' }}" title="Programar clase el {{ day|date:'d/m' }}" aria-label="Programar clase el {{ day|date:'d/m' }}">+</a>
+              </div>
               {% for s in items %}
                 <article class="calendar-event">
                   <a href="{% url 'editar_clase' s.pk %}">

@@ -40,8 +40,8 @@ from django.test.utils import setup_databases, setup_test_environment, teardown_
 from django.utils import timezone  # noqa: E402
 from pypdf import PdfReader  # noqa: E402
 
-from seguimiento.models import ClaseEntrenamiento, Equipo, Evaluacion, Jugador, Prestamo, Rutina  # noqa: E402
-from seguimiento.roles import ROL_ASISTENTE, assign_staff_role  # noqa: E402
+from seguimiento.models import Autorizacion, ClaseEntrenamiento, Equipo, Evaluacion, Jugador, Prestamo, Rutina  # noqa: E402
+from seguimiento.roles import ROL_ASISTENTE, ROL_ENTRENADOR, assign_staff_role  # noqa: E402
 
 
 def check_templates_no_inline_style():
@@ -99,6 +99,7 @@ def run_local_suite():
             today = timezone.localdate()
             admin = User.objects.create_user('h5_admin', password='H5#Password1', is_staff=True, is_superuser=True)
             coach = User.objects.create_user('h5_coach', password='H5#Password1', is_staff=True)
+            assign_staff_role(coach, ROL_ENTRENADOR)
             assistant = User.objects.create_user('h5_asistente', password='H5#Password1', is_staff=True)
             assign_staff_role(assistant, ROL_ASISTENTE)
             student = User.objects.create_user('18.765.432-1', password='H5#Password1')
@@ -125,6 +126,14 @@ def run_local_suite():
                 estado='realizada',
             )
             for p in players[:10]:
+                Autorizacion.objects.create(
+                    jugador=p,
+                    apoderado='Apoderado H5',
+                    fecha=today,
+                    responsable='Waldo Rivas',
+                    estado='vigente',
+                    archivo='autorizacion-h5.pdf',
+                )
                 Evaluacion.objects.create(
                     jugador=p,
                     clase=session,

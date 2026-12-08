@@ -28,11 +28,11 @@
               <div class="nav-group-label">Principal</div>
               <a href="{% url 'panel_entrenador' %}" class="nav-link {% if current == 'panel_entrenador' %}active{% endif %}">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg>
-                <span>Dashboard</span>
+                <span>Inicio rápido</span>
               </a>
               <a href="{% url 'pista' %}" class="nav-link {% if current == 'pista' or current == 'observacion' %}active{% endif %}">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
-                <span>Evaluación en pista</span>
+                <span>Asistencia en cancha</span>
               </a>
               <a href="{% url 'calendario' %}" class="nav-link {% if current == 'calendario' or current == 'programar_clase' or current == 'editar_clase' %}active{% endif %}">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
@@ -42,9 +42,13 @@
 
             <div class="nav-group">
               <div class="nav-group-label">Deportistas</div>
-              <a href="{% url 'jugadores' %}" class="nav-link {% if current == 'jugadores' or current == 'agregar_jugador' or current == 'editar_jugador' or current == 'historial' %}active{% endif %}">
+              <a href="{% url 'evaluaciones' %}" class="nav-link {% if current == 'evaluaciones' %}active{% endif %}">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+                <span>Evaluaciones técnicas</span>
+              </a>
+              <a href="{% url 'jugadores' %}" class="nav-link {% if current == 'jugadores' or current == 'agregar_jugador' or current == 'editar_jugador' or current == 'historial' or current == 'importar_plantel' or current == 'vincular_apoderado' %}active{% endif %}">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
-                <span>Plantilla jugadores</span>
+                <span>Plantel de jugadores</span>
               </a>
               <a href="{% url 'rutinas' %}" class="nav-link {% if current == 'rutinas' or current == 'nueva_rutina' or current == 'editar_rutina' %}active{% endif %}">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="14" y2="17"/></svg>
@@ -72,7 +76,7 @@
               {% endif %}
               <a href="{% url 'inventario' %}" class="nav-link {% if current == 'inventario' or current == 'nuevo_equipo' or current == 'editar_equipo' or current == 'prestar' %}active{% endif %}">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/></svg>
-                <span>Inventario club</span>
+                <span>Inventario y equipamiento</span>
                 {% if nav_active_loans %}
                   <span class="nav-pill nav-pill-info">{{ nav_active_loans }}</span>
                 {% endif %}
@@ -80,7 +84,7 @@
             </div>
 
             <div class="nav-group">
-              <div class="nav-group-label">Análisis</div>
+              <div class="nav-group-label">Reportes y auditoría</div>
               <a href="{% url 'reportes' %}" class="nav-link {% if current == 'reportes' %}active{% endif %}">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
                 <span>Reportes mensuales</span>
@@ -131,7 +135,7 @@
             <span class="topbar-date">{{ nav_today|date:"l d/m/Y" }} · Seguimiento deportivo</span>
           </div>
           <div class="topbar-actions">
-            <a class="button button-sm" href="{% url 'pista' %}">Evaluar en pista</a>
+            <a class="button button-sm" href="{% url 'pista' %}">Tomar asistencia</a>
           </div>
         </header>
 
@@ -142,7 +146,7 @@
         <img class="brand-logo" src="{% static 'seguimiento/img/cdh-icon.svg' %}" alt="" width="38" height="38">
         <div>
           <span class="brand-title">CD Huachipato</span>
-          <span class="brand-sub">Portal del deportista · {{ user.username }}</span>
+          <span class="brand-sub">Portal familiar / deportista · {{ user.username }}</span>
         </div>
       </div>
       <div class="quick-actions">
@@ -164,8 +168,11 @@
         </div>
   {% endif %}
 
+        {% if user.is_authenticated and request.resolver_match.url_name != 'panel_entrenador' %}
+          <nav class="breadcrumbs" aria-label="Migas de pan"><a href="{% url 'panel_entrenador' %}">Inicio</a><span aria-hidden="true"> / </span><span aria-current="page">{{ titulo|default:breadcrumb }}</span></nav>
+        {% endif %}
         {% for message in messages %}
-          <div class="notice {% if message.tags %}notice-{{ message.tags }}{% endif %}" role="status">{{ message }}</div>
+          <div class="notice {% if message.tags %}notice-{{ message.tags }}{% endif %}" role="{% if message.tags == 'error' %}alert{% else %}status{% endif %}">{{ message }}</div>
         {% endfor %}
         {% block content %}{% endblock %}
 
