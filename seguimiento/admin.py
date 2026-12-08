@@ -1,4 +1,6 @@
 from django.contrib import admin
+from django.urls import reverse
+from django.utils.html import format_html
 from .models import Jugador, ClaseEntrenamiento, Evaluacion, Justificativo, Equipo, Prestamo, Rutina, Auditoria, Autorizacion
 
 
@@ -35,19 +37,19 @@ class EvaluacionAdmin(ReadOnlyEvidenceAdmin):
 
 
 @admin.register(Justificativo)
-class JustificativoAdmin(admin.ModelAdmin):
-    def has_change_permission(self, request, obj=None):
-        return False
-
-    def has_delete_permission(self, request, obj=None):
-        return False
-
-    def has_add_permission(self, request):
-        return False
-
+class JustificativoAdmin(ReadOnlyEvidenceAdmin):
     list_display = ('evaluacion', 'estado', 'revisado_por', 'creado')
     list_filter = ('estado',)
     search_fields = ('evaluacion__jugador__nombre_completo', 'motivo')
+    exclude = ('archivo',)
+    readonly_fields = ('respaldo_privado', 'hash_documento', 'creado')
+
+    @admin.display(description='Respaldo privado')
+    def respaldo_privado(self, obj):
+        if not obj or not obj.pk or not obj.archivo:
+            return 'Sin archivo'
+        url = reverse('archivo_justificativo', args=[obj.pk])
+        return format_html('<a href="{}">Descargar respaldo autenticado</a>', url)
 
 
 @admin.register(Equipo)
@@ -75,6 +77,15 @@ class AutorizacionAdmin(ReadOnlyEvidenceAdmin):
     list_display = ('jugador', 'apoderado', 'estado', 'fecha', 'responsable')
     list_filter = ('estado',)
     search_fields = ('jugador__nombre_completo', 'apoderado')
+    exclude = ('archivo',)
+    readonly_fields = ('respaldo_privado', 'hash_documento', 'ip_registro', 'registrado_por', 'creado')
+
+    @admin.display(description='Respaldo privado')
+    def respaldo_privado(self, obj):
+        if not obj or not obj.pk or not obj.archivo:
+            return 'Sin archivo'
+        url = reverse('archivo_autorizacion', args=[obj.pk])
+        return format_html('<a href="{}">Descargar respaldo autenticado</a>', url)
 
 
 @admin.register(Auditoria)

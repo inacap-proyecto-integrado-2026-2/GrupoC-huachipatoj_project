@@ -265,7 +265,16 @@ class AuthorizationForm(forms.ModelForm):
         model = Autorizacion
         fields = ['jugador', 'apoderado', 'fecha', 'responsable', 'estado', 'archivo']
         labels = {'fecha': 'Fecha de autorización', 'responsable': 'Responsable del registro', 'archivo': 'Documento firmado PDF o JPG (máx. 4 MB)'}
-        widgets = {'fecha': forms.DateInput(format='%Y-%m-%d', attrs={'type': 'date'})}
+        widgets = {
+            'fecha': forms.DateInput(format='%Y-%m-%d', attrs={'type': 'date'}),
+            'archivo': forms.FileInput(attrs={'accept': '.pdf,.jpg,.jpeg,application/pdf,image/jpeg'}),
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        if self.instance and self.instance.pk and self.instance.archivo:
+            self.fields['archivo'].required = False
+            self.fields['archivo'].help_text = 'Opcional al actualizar estado: si no adjuntas otro archivo, se conserva la evidencia actual.'
 
     def clean_archivo(self):
         f = self.cleaned_data['archivo']

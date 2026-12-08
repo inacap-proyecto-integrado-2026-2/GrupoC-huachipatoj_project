@@ -81,6 +81,36 @@ class HardeningTests(TestCase):
         self.assertContains(self.client.get('/evaluaciones/'), 'Menor')
         self.assertEqual(self.client.get(f'/jugadores/{self.player.pk}/apoderado/').status_code, 403)
 
+    def test_private_storage_edit_and_admin_never_call_public_url(self):
+        from unittest.mock import patch
+        from .models import Evaluacion, Justificativo
+        from .storage import SupabaseStorage
+        aut = Autorizacion.objects.create(
+            jugador=self.player, apoderado='Tutor', responsable='Coach',
+            fecha=timezone.localdate(), estado='pendiente', archivo='justificativos/aut-privada.jpg',
+        )
+        ev = Evaluacion.objects.create(jugador=self.player, clase=self.session, asistencia='A')
+        doc = Justificativo.objects.create(evaluacion=ev, motivo='Control', archivo='justificativos/doc-privado.jpg')
+        su = User.objects.create_superuser('su_audit', 'su@example.com', 'ClaveSegura123!')
+        private_storage = SupabaseStorage('https://example.invalid', 'test-key', 'test-bucket')
+
+        with patch.object(Autorizacion._meta.get_field('archivo'), 'storage', private_storage), \
+             patch.object(Justificativo._meta.get_field('archivo'), 'storage', private_storage):
+            res_get = self.client.get(f'/autorizaciones/{aut.pk}/editar/')
+            self.assertEqual(res_get.status_code, 200)
+            res_post = self.client.post(f'/autorizaciones/{aut.pk}/editar/', {
+                'jugador': self.player.pk, 'apoderado': 'Tutor', 'responsable': 'Coach',
+                'fecha': timezone.localdate().isoformat(), 'estado': 'vigente',
+            })
+            self.assertEqual(res_post.status_code, 302)
+            latest = Autorizacion.objects.filter(jugador=self.player).order_by('-pk').first()
+            self.assertEqual(latest.estado, 'vigente')
+            self.assertEqual(latest.archivo.name, 'justificativos/aut-privada.jpg')
+
+            self.client.force_login(su)
+            self.assertEqual(self.client.get(f'/admin/seguimiento/autorizacion/{aut.pk}/change/').status_code, 200)
+            self.assertEqual(self.client.get(f'/admin/seguimiento/justificativo/{doc.pk}/change/').status_code, 200)
+
 
 class SQLiteWALTests(SimpleTestCase):
     def test_file_connection_wal_and_normal(self):
