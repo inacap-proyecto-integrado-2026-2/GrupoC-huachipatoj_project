@@ -11,6 +11,7 @@
   <link rel="stylesheet" href="{% static 'seguimiento/css/styles.css' %}">
 </head>
 <body>
+  {% block page_shell %}
   {% if user.is_authenticated and user.is_staff %}
     <div class="app-shell">
       <aside class="sidebar" id="app-sidebar" aria-label="Menú lateral">
@@ -186,6 +187,7 @@
       </div>
     </div>
   {% endif %}
+  {% endblock %}
 
   <script src="{% static 'seguimiento/js/layout.js' %}" defer></script>
   {% block scripts %}{% endblock %}

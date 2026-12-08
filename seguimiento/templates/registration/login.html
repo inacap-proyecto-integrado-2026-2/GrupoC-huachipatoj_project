@@ -1,28 +1,87 @@
 {% extends 'seguimiento/base.html' %}
+{% load static %}
 
-{% block content %}
-  <div class="auth-card">
-    <h2>Ingresar al club</h2>
-    <p class="muted">Accede con tu usuario de entrenador o con tu RUT (con o sin puntos ni guión).</p>
+{% block page_shell %}
+<div class="login-scene">
+  <header class="login-topbar">
+    <div class="login-topbar-inner">
+      <img class="login-crest" src="{% static 'seguimiento/img/cdh-icon.svg' %}" alt="Escudo CD Huachipato" width="38" height="38">
+      <span class="login-topbar-tag">CD HUACHIPATO · RAMA HOCKEY EN PATINES</span>
+    </div>
+  </header>
 
-    <form method="post">
-      {% csrf_token %}
+  <main class="login-stage">
+    <section class="login-glass-card" aria-labelledby="login-heading">
+      <div class="login-avatar-ring" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="8.5" r="4"/>
+          <path d="M5 19.5c1.5-3.4 4.1-5 7-5s5.5 1.6 7 5"/>
+        </svg>
+      </div>
+
+      <div class="login-heading-block">
+        <span class="login-accent-bar" aria-hidden="true"></span>
+        <div>
+          <h1 id="login-heading">HOCKEY<br>HUACHIPATO</h1>
+          <p class="login-kicker">Seguimiento Deportivo</p>
+        </div>
+      </div>
+
+      <div class="login-role-strip" aria-label="Perfiles con acceso">
+        <span>Cuerpo técnico</span>
+        <span>Deportistas</span>
+        <span>Apoderados</span>
+      </div>
+
+      {% for message in messages %}
+        <div class="login-alert login-alert-{{ message.tags|default:'info' }}" role="{% if message.tags == 'error' %}alert{% else %}status{% endif %}">{{ message }}</div>
+      {% endfor %}
+
       {% if form.errors %}
-        <div class="errorlist">Usuario o contraseña incorrectos.</div>
+        <div class="login-alert login-alert-error" role="alert">Usuario, RUT o contraseña incorrectos.</div>
       {% endif %}
-      <p>
-        <label for="username">Usuario o RUT</label>
-        <input id="username" name="username" autocomplete="username" placeholder="Ej: 12.345.678-5" required>
-      </p>
-      <p>
-        <label for="password">Contraseña</label>
-        <input id="password" name="password" type="password" autocomplete="current-password" required>
-      </p>
-      <input type="hidden" name="next" value="{{ next }}">
-      <button type="submit" class="button-block">Ingresar</button>
-    </form>
-  </div>
-  <div class="auth-footer">
-    <a href="{% url 'crear_cuenta' %}">Solicitar acceso</a>
-  </div>
+
+      <form method="post" class="login-form">
+        {% csrf_token %}
+        <div class="login-field-group">
+          <label class="sr-only" for="username">Usuario técnico o RUT</label>
+          <div class="login-pill-field">
+            <span class="login-field-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+            </span>
+            <input id="username" name="username" autocomplete="username" placeholder="Usuario técnico o RUT (ej: 12.345.678-5)" required>
+          </div>
+        </div>
+
+        <div class="login-field-group">
+          <label class="sr-only" for="password">Contraseña</label>
+          <div class="login-pill-field login-pill-password">
+            <span class="login-field-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+            </span>
+            <input id="password" name="password" type="password" autocomplete="current-password" placeholder="Contraseña" required>
+            <button type="button" class="login-pass-toggle" data-toggle-password="password" aria-label="Mostrar contraseña" aria-pressed="false">
+              <svg class="icon-eye" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z"/><circle cx="12" cy="12" r="3"/></svg>
+              <svg class="icon-eye-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" hidden><path d="M17.94 17.94A10.94 10.94 0 0 1 12 19c-7 0-11-7-11-7a21.77 21.77 0 0 1 5.06-5.94"/><path d="M9.9 4.24A10.94 10.94 0 0 1 12 4c7 0 11 7 11 7a21.8 21.8 0 0 1-2.16 3.19"/><line x1="1" y1="1" x2="23" y2="23"/></svg>
+            </button>
+          </div>
+        </div>
+
+        <p class="login-helper">Acceso seguro del club.<br>Ingresa con tu usuario o RUT (con o sin puntos ni guión).</p>
+
+        <input type="hidden" name="next" value="{{ next }}">
+        <button type="submit" class="login-submit">Entrar</button>
+      </form>
+
+      <div class="login-card-links">
+        <span class="login-sport-label">Hockey patín · Talcahuano</span>
+        <a href="{% url 'crear_cuenta' %}">¿Sin cuenta o necesitas restablecer tu clave?</a>
+      </div>
+    </section>
+  </main>
+
+  <footer class="login-bottombar">
+    <span>© 2026 CD Huachipato · Sistema de gestión deportiva</span>
+  </footer>
+</div>
 {% endblock %}
