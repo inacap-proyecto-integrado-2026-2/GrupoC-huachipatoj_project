@@ -44,7 +44,7 @@
         {% for r in registros %}
           <tr>
             <td>{{ r.fecha|date:"d/m/Y H:i:s" }}</td>
-            <td><span class="badge">{{ r.actor|default:r.usuario.username|default:'Sistema' }}</span></td>
+            <td><span class="badge">{% if r.actor %}{{ r.actor }}{% elif r.usuario %}{{ r.usuario.username }}{% else %}Sistema{% endif %}</span></td>
             <td>{{ r.accion }}{% if r.huella %}<details><summary>Trazabilidad</summary><p>IP: {{ r.ip|default:"No registrada" }}</p><code class="hash-code">{{ r.huella }}</code></details>{% endif %}</td>
           </tr>
         {% empty %}

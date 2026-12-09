@@ -111,6 +111,16 @@ class HardeningTests(TestCase):
             self.assertEqual(self.client.get(f'/admin/seguimiento/autorizacion/{aut.pk}/change/').status_code, 200)
             self.assertEqual(self.client.get(f'/admin/seguimiento/justificativo/{doc.pk}/change/').status_code, 200)
 
+    def test_audit_log_renders_when_entry_user_deleted(self):
+        temp_user = User.objects.create_user('demo.eliminado', is_staff=True)
+        Auditoria.objects.create(usuario=temp_user, actor='demo.eliminado', accion='Acción previa a eliminación')
+        Auditoria.objects.create(usuario=None, actor='', accion='Acción de sistema sin usuario')
+        temp_user.delete()
+        resp = self.client.get('/auditoria/')
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, 'demo.eliminado')
+        self.assertContains(resp, 'Sistema')
+
 
 class SQLiteWALTests(SimpleTestCase):
     def test_file_connection_wal_and_normal(self):
