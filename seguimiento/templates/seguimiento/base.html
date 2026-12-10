@@ -6,7 +6,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#0c2d57">
   <title>CD Huachipato · Seguimiento deportivo</title>
-  <link rel="icon" type="image/png" href="{% static 'seguimiento/img/huachipato-escudo.png' %}">
+  <link rel="icon" type="image/svg+xml" href="{% static 'seguimiento/img/cdh-icon.svg' %}">
   <link rel="manifest" href="{% url 'manifest' %}">
   <script src="{% static 'seguimiento/js/theme-init.js' %}"></script>
   <link rel="stylesheet" href="{% static 'seguimiento/css/styles.css' %}">
@@ -24,7 +24,7 @@
     <div class="app-shell">
       <aside class="sidebar" id="app-sidebar" aria-label="Menú lateral">
         <a class="sidebar-brand" href="{% url 'panel_entrenador' %}">
-          <img class="brand-logo" src="{% static 'seguimiento/img/huachipato-escudo.png' %}" alt="" width="38" height="38">
+          <img class="brand-logo" src="{% static 'seguimiento/img/cdh-icon.svg' %}" alt="" width="38" height="38">
           <span>
             <span class="brand-title">CD Huachipato</span>
             <span class="brand-sub">Hockey en patines</span>
@@ -156,7 +156,7 @@
   {% elif user.is_authenticated %}
     <header class="student-header">
       <div class="user-chip">
-        <img class="brand-logo" src="{% static 'seguimiento/img/huachipato-escudo.png' %}" alt="" width="38" height="38">
+        <img class="brand-logo" src="{% static 'seguimiento/img/cdh-icon.svg' %}" alt="" width="38" height="38">
         <div>
           <span class="brand-title">CD Huachipato</span>
           <span class="brand-sub">Portal familiar / deportista · {{ user.username }}</span>
@@ -179,7 +179,7 @@
     <div class="auth-shell">
       <div class="auth-wrap">
         <div class="auth-brand">
-          <img class="brand-logo" src="{% static 'seguimiento/img/huachipato-escudo.png' %}" alt="" width="52" height="52">
+          <img class="brand-logo" src="{% static 'seguimiento/img/cdh-icon.svg' %}" alt="" width="52" height="52">
           <h1>CD Huachipato</h1>
           <small class="muted">Hockey en patines · Seguimiento deportivo</small>
         </div>
