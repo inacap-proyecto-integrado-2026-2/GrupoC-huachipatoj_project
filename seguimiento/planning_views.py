@@ -28,14 +28,24 @@ class SessionForm(forms.ModelForm):
 
     class Meta:
         model = ClaseEntrenamiento
-        fields = ['fecha', 'hora', 'categoria', 'profesor', 'objetivo', 'estado']
-        labels = {'profesor': 'Entrenador', 'categoria': 'Categoría'}
-        widgets = {'fecha': forms.DateInput(format='%Y-%m-%d', attrs={'type': 'date'}), 'hora': forms.TimeInput(format='%H:%M', attrs={'type': 'time'})}
+        fields = ['fecha', 'hora', 'categoria', 'profesor', 'objetivo', 'estado', 'convocados']
+        labels = {
+            'profesor': 'Entrenador',
+            'categoria': 'Categoría',
+            'convocados': 'Convocados específicos (opcional)',
+        }
+        widgets = {
+            'fecha': forms.DateInput(format='%Y-%m-%d', attrs={'type': 'date'}),
+            'hora': forms.TimeInput(format='%H:%M', attrs={'type': 'time'}),
+            'convocados': forms.CheckboxSelectMultiple,
+        }
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         for key in ['hora', 'categoria', 'objetivo']:
             self.fields[key].required = True
+        self.fields['convocados'].required = False
+        self.fields['convocados'].queryset = Jugador.objects.order_by('categoria', 'nombre_completo')
         self.original = ClaseEntrenamiento.objects.filter(pk=self.instance.pk).first() if self.instance.pk else None
         if self.original:
             self.fields.pop('semanas', None)
@@ -92,6 +102,7 @@ def session_edit(request, pk=None):
         form.fields['categoria'].required = False
     if request.method == 'POST' and form.is_valid():
         semanas = (form.cleaned_data.get('semanas') or 1) if not instance else 1
+        selected_convocados = list(form.cleaned_data.get('convocados') or [])
         with transaction.atomic():
             obj = form.save()
             log(request, f'Guardó clase {obj.pk}: {obj.estado}')
@@ -105,21 +116,35 @@ def session_edit(request, pk=None):
                         objetivo=obj.objetivo,
                         estado=obj.estado,
                     )
+                    if selected_convocados:
+                        extra.convocados.set(selected_convocados)
                     log(request, f'Programó clase periódica {extra.pk}')
         if not instance and semanas > 1:
             messages.success(request, f'Se programaron {semanas} entrenamientos semanales a partir del {obj.fecha}.')
         else:
             messages.success(request, 'Clase guardada. Las cancelaciones conservan su historial.')
         return redirect('/calendario/?fecha=' + obj.fecha.isoformat())
+
+    all_players = list(Jugador.objects.order_by('categoria', 'nombre_completo'))
+    if request.method == 'POST':
+        selected_ids = {int(v) for v in request.POST.getlist('convocados') if v.isascii() and v.isdecimal()}
+    elif instance:
+        selected_ids = set(instance.convocados.values_list('pk', flat=True))
+    else:
+        selected_ids = set()
+
     context = {
         'form': form,
         'titulo': 'Editar clase' if pk else 'Programar clase',
-        'ayuda': 'Programa una clase individual o repítela semanalmente hasta 12 fechas. Marca Realizada al impartirla; Cancelada conserva los registros y los excluye de promedios.',
+        'ayuda': 'Por defecto asisten todos los jugadores de la categoría elegida. Si quieres una citación específica o invitar alumnos de otra categoría, márcalos abajo en Convocados.',
         'cancel_url': reverse('calendario'),
+        'all_players': all_players,
+        'selected_ids': selected_ids,
+        'categorias': Jugador.CATEGORIAS,
     }
     if instance and instance.estado == 'programada' and not instance.evaluacion_set.exists():
         context['delete_url'] = reverse('eliminar_clase', args=[instance.pk])
-    return render(request, 'seguimiento/form.html', context)
+    return render(request, 'seguimiento/session_form.html', context)
 
 
 @coach
@@ -168,6 +193,29 @@ def session_mark_realized(request, pk):
         session.save(update_fields=['estado'])
         log(request, f'Marcó clase {session.pk} como realizada desde pista')
         messages.success(request, 'Clase marcada como realizada. Ya puedes registrar asistencia y notas.')
+    return redirect(f"{reverse('pista')}?sesion={session.pk}")
+
+
+@coach
+@require_POST
+def session_add_player(request, pk):
+    session = get_object_or_404(ClaseEntrenamiento, pk=pk)
+    if session.estado == 'cancelada':
+        messages.error(request, 'No se pueden convocar jugadores a una clase cancelada.')
+        return redirect(f"{reverse('pista')}?sesion={session.pk}")
+    raw_id = (request.POST.get('jugador') or '').strip()
+    if not raw_id.isascii() or not raw_id.isdecimal():
+        messages.error(request, 'Selecciona un jugador válido para sumar a la clase.')
+        return redirect(f"{reverse('pista')}?sesion={session.pk}")
+    player = get_object_or_404(Jugador, pk=int(raw_id))
+    with transaction.atomic():
+        if not session.convocados.exists() and session.categoria:
+            cat_players = list(Jugador.objects.filter(categoria=session.categoria))
+            if cat_players:
+                session.convocados.add(*cat_players)
+        session.convocados.add(player)
+        log(request, f'Convocó manualmente a jugador {player.pk} en clase {session.pk}')
+    messages.success(request, f'{player.nombre_completo} fue sumado a la sesión #{session.pk}.')
     return redirect(f"{reverse('pista')}?sesion={session.pk}")
 
 

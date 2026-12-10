@@ -17,6 +17,7 @@ urlpatterns = [
     path('clases/<pk:pk>/editar/', plan.session_edit, name='editar_clase'),
     path('clases/<pk:pk>/eliminar/', plan.session_delete, name='eliminar_clase'),
     path('clases/<pk:pk>/realizar/', plan.session_mark_realized, name='realizar_clase'),
+    path('clases/<pk:pk>/convocar/', plan.session_add_player, name='convocar_jugador_clase'),
     path('evaluaciones/<pk:pk>/observacion/', plan.observation, name='observacion'),
     path('reportes/', plan.reports, name='reportes'),
     path('autorizaciones/', plan.authorizations, name='autorizaciones'),

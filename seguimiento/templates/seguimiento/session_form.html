@@ -1,0 +1,92 @@
+{% extends 'seguimiento/base.html' %}
+{% load static %}
+
+{% block content %}
+  <div class="page-header">
+    <div>
+      <h1>{{ titulo }}</h1>
+      {% if ayuda %}
+        <p class="muted">{{ ayuda }}</p>
+      {% endif %}
+    </div>
+  </div>
+
+  <form class="card edit routine-bulk-form" method="post">
+    {% csrf_token %}
+
+    {% if form.non_field_errors %}
+      {{ form.non_field_errors }}
+    {% endif %}
+
+    {% for field in form %}
+      {% if field.name != 'convocados' %}
+        <p>
+          {{ field.label_tag }}
+          {{ field }}
+          {% if field.help_text %}<span class="helptext">{{ field.help_text }}</span>{% endif %}
+          {{ field.errors }}
+        </p>
+      {% endif %}
+    {% endfor %}
+
+    <fieldset class="routine-picker">
+      <legend>Convocados específicos (opcional)</legend>
+      {% if form.convocados.errors %}
+        {{ form.convocados.errors }}
+      {% endif %}
+
+      <div class="routine-picker-tools">
+        <div class="quick-actions">
+          <button type="button" class="button-secondary button-sm" data-pick-none>Automático por categoría</button>
+          <button type="button" class="button-secondary button-sm" data-pick-all>Todos</button>
+          {% for code, label in categorias %}
+            <button type="button" class="button-secondary button-sm" data-pick-cat="{{ code }}">{{ label }}</button>
+          {% endfor %}
+        </div>
+
+        <p class="muted routine-picker-status" role="status" data-pick-count data-zero-label="Automático: asistirán todos los jugadores de la categoría elegida.">
+          {% if selected_ids %}
+            {{ selected_ids|length }} deportista{% if selected_ids|length != 1 %}s{% endif %} seleccionado{% if selected_ids|length != 1 %}s{% endif %}.
+          {% else %}
+            Automático: asistirán todos los jugadores de la categoría elegida.
+          {% endif %}
+        </p>
+      </div>
+
+      {% if all_players %}
+        <div class="player-check-grid" data-player-check-grid>
+          {% for p in all_players %}
+            <label class="player-check-item" data-cat="{{ p.categoria }}">
+              <input
+                type="checkbox"
+                name="convocados"
+                value="{{ p.pk }}"
+                data-player-checkbox
+                data-cat="{{ p.categoria }}"
+                {% if p.pk in selected_ids %}checked{% endif %}
+              >
+              <span class="player-check-text">
+                <strong>{{ p.nombre_completo }}</strong>
+                <small>{{ p.get_categoria_display }}</small>
+              </span>
+            </label>
+          {% endfor %}
+        </div>
+      {% else %}
+        <p class="muted">Aún no hay deportistas registrados en el plantel. <a href="{% url 'agregar_jugador' %}">Agregar jugador</a>.</p>
+      {% endif %}
+    </fieldset>
+
+    <div class="form-actions">
+      <button type="submit">{{ submit_label|default:'Guardar' }}</button>
+      <a class="button button-secondary" href="{{ cancel_url|default:'/' }}">Cancelar</a>
+      {% if delete_url %}
+        <a class="button button-danger-outline" href="{{ delete_url }}" style="margin-left: auto;">Eliminar clase</a>
+      {% endif %}
+    </div>
+  </form>
+{% endblock %}
+
+{% block scripts %}
+  <script src="{% static 'seguimiento/js/routine-form.js' %}" defer></script>
+{% endblock %}

@@ -189,8 +189,12 @@ def pista(request):
         else (sessions.filter(fecha__lte=timezone.localdate()).first() or sessions.first())
     )
     players_qs = _filtered_players('', '')
-    if session and session.categoria:
-        players_qs = players_qs.filter(Q(categoria=session.categoria) | Q(evaluacion__clase=session)).distinct()
+    has_convocados = bool(session and session.convocados.exists())
+    if session:
+        if has_convocados:
+            players_qs = players_qs.filter(Q(clases_convocadas=session) | Q(evaluacion__clase=session)).distinct()
+        elif session.categoria:
+            players_qs = players_qs.filter(Q(categoria=session.categoria) | Q(evaluacion__clase=session)).distinct()
     category = request.GET.get('categoria', '')
     if category:
         players_qs = players_qs.filter(categoria=category)
@@ -202,6 +206,11 @@ def pista(request):
         p.ultima_autorizacion = auth_map.get(p.pk)
         filas.append((p, scores.get(p.pk)))
     evaluadas = sum(1 for _, e in filas if e is not None)
+    jugadores_para_sumar = (
+        list(Jugador.objects.exclude(pk__in=[p.pk for p in player_list]).order_by('nombre_completo'))
+        if session and session.estado != 'cancelada'
+        else []
+    )
     return render(
         request,
         'seguimiento/pista.html',
@@ -213,6 +222,8 @@ def pista(request):
             'total_filas': len(filas),
             'categorias': Jugador.CATEGORIAS,
             'categoria': category,
+            'has_convocados': has_convocados,
+            'jugadores_para_sumar': jugadores_para_sumar,
             'bloqueada': bool(session and (session.estado != 'realizada' or session.fecha > timezone.localdate())),
             'puede_iniciar': bool(session and session.estado == 'programada' and session.fecha <= timezone.localdate()),
         },
@@ -254,7 +265,11 @@ def home(request):
         proximas_clases = (
             list(
                 ClaseEntrenamiento.objects.filter(estado='programada', fecha__gte=today)
-                .filter(Q(categoria=player.categoria) | Q(categoria=''))
+                .filter(
+                    Q(convocados=player)
+                    | (Q(convocados__isnull=True) & (Q(categoria=player.categoria) | Q(categoria='')))
+                )
+                .distinct()
                 .order_by('fecha', 'hora', 'id')[:5]
             )
             if player
@@ -327,7 +342,11 @@ def home(request):
     latest_pct = 0
     if latest_session:
         latest_eval_count = Evaluacion.objects.filter(clase=latest_session).count()
-        if latest_session.categoria:
+        if latest_session.convocados.exists():
+            latest_target_count = Jugador.objects.filter(
+                Q(clases_convocadas=latest_session) | Q(evaluacion__clase=latest_session)
+            ).distinct().count()
+        elif latest_session.categoria:
             latest_target_count = Jugador.objects.filter(
                 Q(categoria=latest_session.categoria) | Q(evaluacion__clase=latest_session)
             ).distinct().count()
@@ -469,7 +488,10 @@ def save_score(request):
         session = get_object_or_404(ClaseEntrenamiento, pk=data['sesion'])
         if session.estado != 'realizada' or session.fecha > timezone.localdate():
             return JsonResponse({'error': 'Marca la clase como realizada antes de evaluar.'}, status=409)
-        if session.categoria and player.categoria != session.categoria and not Evaluacion.objects.filter(jugador=player, clase=session).exists():
+        if session.convocados.exists():
+            if not session.convocados.filter(pk=player.pk).exists() and not Evaluacion.objects.filter(jugador=player, clase=session).exists():
+                return JsonResponse({'error': 'El jugador no está convocado en esta sesión.'}, status=400)
+        elif session.categoria and player.categoria != session.categoria and not Evaluacion.objects.filter(jugador=player, clase=session).exists():
             return JsonResponse({'error': 'El jugador no pertenece a esta categoría.'}, status=400)
         if attendance == 'J' and not can_manage_sensitive(request.user):
             raise PermissionDenied

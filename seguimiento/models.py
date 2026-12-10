@@ -47,6 +47,7 @@ class ClaseEntrenamiento(models.Model):
     estado = models.CharField(max_length=12, choices=[('programada', 'Programada'), ('realizada', 'Realizada'), ('cancelada', 'Cancelada')], default='realizada')
     profesor = models.CharField(max_length=50, default='Waldo Rivas')
     observaciones = models.TextField(blank=True, null=True)
+    convocados = models.ManyToManyField(Jugador, blank=True, related_name='clases_convocadas')
 
 class Evaluacion(models.Model):
     ESTADOS_ASISTENCIA = [

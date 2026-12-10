@@ -18,7 +18,10 @@
   function updateCount(extraNote = '') {
     const n = checkboxes.filter((c) => c.checked).length;
     if (countEl) {
-      const base = `${n} deportista${n === 1 ? '' : 's'} seleccionado${n === 1 ? '' : 's'}.`;
+      const zeroLabel = countEl.dataset.zeroLabel || '';
+      const base = n === 0 && zeroLabel
+        ? zeroLabel
+        : `${n} deportista${n === 1 ? '' : 's'} seleccionado${n === 1 ? '' : 's'}.`;
       countEl.textContent = extraNote ? `${base} ${extraNote}` : base;
     }
   }

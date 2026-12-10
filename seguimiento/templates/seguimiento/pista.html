@@ -43,8 +43,9 @@
         <strong>Sesión #{{ sesion.pk }} · {{ sesion.fecha }}</strong> ·
         <span class="badge badge-{{ sesion.estado }}">{{ sesion.get_estado_display }}</span> ·
         {{ sesion.get_categoria_display|default:'Histórica sin categoría' }} ·
+        {% if has_convocados %}<span class="badge badge-info">Convocatoria personalizada</span> · {% endif %}
         Evaluados: <strong data-pista-progress>{{ evaluadas }} de {{ total_filas }}</strong> ·
-        <a href="{% url 'editar_clase' sesion.pk %}">Editar clase o cambiar estado</a>
+        <a href="{% url 'editar_clase' sesion.pk %}">Editar clase o convocados</a>
         {% if puede_iniciar %}
           <form class="inline" method="post" action="{% url 'realizar_clase' sesion.pk %}">
             {% csrf_token %}
@@ -69,6 +70,21 @@
             <button type="button" class="button-secondary button-sm" data-mark-all-present>Marcar pendientes como Presente</button>
           {% endif %}
         </div>
+      {% endif %}
+
+      {% if jugadores_para_sumar %}
+        <form class="pista-tools" method="post" action="{% url 'convocar_jugador_clase' sesion.pk %}">
+          {% csrf_token %}
+          <label class="inline-actions">
+            <span>Sumar jugador a esta clase</span>
+            <select name="jugador" class="inline-select" aria-label="Elegir jugador para sumar a la sesión">
+              {% for jp in jugadores_para_sumar %}
+                <option value="{{ jp.pk }}">{{ jp.nombre_completo }} ({{ jp.get_categoria_display }})</option>
+              {% endfor %}
+            </select>
+            <button type="submit" class="button-secondary button-sm">+ Sumar a esta sesión</button>
+          </label>
+        </form>
       {% endif %}
 
       <div class="notice notice-warning offline-bar" data-offline-banner hidden role="status">
@@ -144,7 +160,23 @@
           </div>
         </article>
       {% empty %}
-        <div class="card empty">Sin jugadores. Agrégalos en Plantilla jugadores.</div>
+        <div class="card empty">
+          <p>
+            {% if has_convocados %}
+              No hay jugadores convocados visibles con este filtro.
+            {% elif sesion.categoria %}
+              No hay deportistas registrados en la categoría <strong>{{ sesion.get_categoria_display }}</strong> todavía.
+            {% else %}
+              Aún no hay deportistas registrados en el plantel.
+            {% endif %}
+          </p>
+          <div class="quick-actions" style="justify-content: center;">
+            {% if nav_can_sensitive %}
+              <a class="button button-sm" href="{% url 'agregar_jugador' %}">+ Agregar jugador al plantel</a>
+            {% endif %}
+            <a class="button button-secondary button-sm" href="{% url 'editar_clase' sesion.pk %}">Elegir convocados para esta clase</a>
+          </div>
+        </div>
       {% endfor %}
       <div class="card empty" data-pista-empty-filter hidden>Ningún jugador coincide con la búsqueda ingresada.</div>
     </div>

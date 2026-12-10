@@ -181,3 +181,56 @@ class PlanningTests(TestCase):
             self.assertTrue(preview['Content-Disposition'].startswith('inline;'))
             self.assertEqual(preview['Cache-Control'], 'private, no-store')
             preview.close()
+
+    def test_hybrid_convocados_category_default_custom_and_manual_pista_add(self):
+        adult = Jugador.objects.create(
+            rut='20.613.706-1', nombre_completo='Adulto Invitado', categoria='ADU',
+            fecha_nacimiento='2000-01-01', contacto_emergencia='911',
+        )
+        esc_player = Jugador.objects.create(
+            rut='11.111.112-K', nombre_completo='Niño Escuelita', categoria='ESC',
+            fecha_nacimiento='2017-05-05', contacto_emergencia='922',
+        )
+        # 1) Por defecto (sin convocados): solo aparecen en filas los jugadores de la categoría de la clase
+        s_esc = self.session(categoria='ESC', estado='realizada', fecha=self.today)
+        res_default = self.client.get(f'/pista/?sesion={s_esc.pk}')
+        self.assertEqual([p.pk for p, _ in res_default.context['filas']], [esc_player.pk])
+        self.assertIn(adult.pk, [jp.pk for jp in res_default.context['jugadores_para_sumar']])
+
+        # 2) Sumar invitado desde pista conserva a los de Escuelita y agrega al Adulto
+        self.assertEqual(self.client.get(f'/clases/{s_esc.pk}/convocar/').status_code, 405)
+        add_res = self.client.post(f'/clases/{s_esc.pk}/convocar/', {'jugador': adult.pk})
+        self.assertRedirects(add_res, f'/pista/?sesion={s_esc.pk}')
+        self.assertEqual(set(s_esc.convocados.values_list('pk', flat=True)), {esc_player.pk, adult.pk})
+        res_after = self.client.get(f'/pista/?sesion={s_esc.pk}')
+        self.assertEqual({p.pk for p, _ in res_after.context['filas']}, {esc_player.pk, adult.pk})
+
+        # 3) Evaluar al invitado de otra categoría funciona (200) y a un no convocado lo rechaza (400)
+        ok_eval = self.client.post('/evaluaciones/guardar/', json.dumps({
+            'jugador': adult.pk, 'sesion': s_esc.pk, 'asistencia': 'P',
+            'nota_frenado': 8, 'nota_pase': 8, 'nota_tiro': 8,
+        }), content_type='application/json')
+        self.assertEqual(ok_eval.status_code, 200)
+        bad_eval = self.client.post('/evaluaciones/guardar/', json.dumps({
+            'jugador': self.player.pk, 'sesion': s_esc.pk, 'asistencia': 'P',
+            'nota_frenado': 7, 'nota_pase': 7, 'nota_tiro': 7,
+        }), content_type='application/json')
+        self.assertEqual(bad_eval.status_code, 400)
+
+        # 4) Crear clase recurrente con convocados específicos los propaga a todas las semanas
+        future = self.today + timedelta(days=3)
+        post_rec = self.client.post('/clases/nueva/', {
+            'fecha': future.isoformat(), 'hora': '18:30', 'categoria': 'ESC',
+            'profesor': 'Waldo Rivas', 'objetivo': 'Citación mixta',
+            'estado': 'programada', 'semanas': 2, 'convocados': [adult.pk, self.player.pk],
+        })
+        self.assertEqual(post_rec.status_code, 302)
+        mix_classes = list(ClaseEntrenamiento.objects.filter(objetivo='Citación mixta').order_by('fecha'))
+        self.assertEqual(len(mix_classes), 2)
+        for mc in mix_classes:
+            self.assertEqual(set(mc.convocados.values_list('pk', flat=True)), {adult.pk, self.player.pk})
+
+        # 5) Portal deportista muestra la clase convocada (aunque sea de otra categoría) y bloquea POST convocar
+        self.client.force_login(self.student)
+        self.assertContains(self.client.get('/'), 'Citación mixta')
+        self.assertEqual(self.client.post(f'/clases/{s_esc.pk}/convocar/', {'jugador': adult.pk}).status_code, 403)
