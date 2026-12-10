@@ -45,8 +45,16 @@
   </div>
 
   {% if vista != 'lista' %}
+    <p class="calendar-scroll-hint muted">Desliza horizontalmente para recorrer los 7 días de la semana.</p>
     <div class="calendar-wrap">
       <div class="calendar-grid">
+        <div class="calendar-weekday">Lun</div>
+        <div class="calendar-weekday">Mar</div>
+        <div class="calendar-weekday">Mié</div>
+        <div class="calendar-weekday">Jue</div>
+        <div class="calendar-weekday">Vie</div>
+        <div class="calendar-weekday">Sáb</div>
+        <div class="calendar-weekday">Dom</div>
         {% for week in grid %}
           {% for day, items, current in week %}
             <section class="calendar-day {% if not current %}muted{% endif %} {% if day == today %}calendar-day-today{% endif %}">

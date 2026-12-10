@@ -1348,14 +1348,35 @@ canvas {
 }
 
 /* 11. Calendario */
+.calendar-scroll-hint {
+  display: none;
+  font-size: 13px;
+  margin: 0 0 8px 0;
+}
+
 .calendar-wrap {
   overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  padding-bottom: 6px;
 }
 
 .calendar-grid {
   display: grid;
   grid-template-columns: repeat(7, minmax(130px, 1fr));
   gap: 10px;
+}
+
+.calendar-weekday {
+  text-align: center;
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--muted);
+  padding: 6px 4px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 8px;
 }
 
 .calendar-day {
@@ -1448,6 +1469,10 @@ canvas {
   .dashboard-grid {
     grid-template-columns: 1fr;
   }
+
+  .calendar-scroll-hint {
+    display: block;
+  }
 }
 
 @media (max-width: 650px) {
@@ -1464,16 +1489,18 @@ canvas {
     padding: 10px 12px;
   }
 
-  .calendar-grid {
-    grid-template-columns: 1fr;
-  }
-
-  .calendar-day:has(.calendar-event) {
+  .calendar-scroll-hint {
     display: block;
   }
 
-  .calendar-day:not(:has(.calendar-event)) {
-    display: none;
+  .calendar-grid {
+    grid-template-columns: repeat(7, minmax(112px, 1fr));
+    gap: 6px;
+  }
+
+  .calendar-day {
+    padding: 8px;
+    min-height: 96px;
   }
 
   .toolbar > form,
