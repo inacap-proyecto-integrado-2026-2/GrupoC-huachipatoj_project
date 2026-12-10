@@ -135,7 +135,12 @@
     return false;
   }
 
-  window.addEventListener('pageshow', hidePageLoader);
+  window.addEventListener('pageshow', (event) => {
+    hidePageLoader();
+    if (event.persisted) {
+      window.location.reload();
+    }
+  });
 
   document.addEventListener('click', (event) => {
     if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;

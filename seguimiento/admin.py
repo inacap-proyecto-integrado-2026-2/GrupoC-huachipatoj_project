@@ -54,14 +54,14 @@ class JustificativoAdmin(ReadOnlyEvidenceAdmin):
 
 @admin.register(Equipo)
 class EquipoAdmin(admin.ModelAdmin):
-    list_display = ('codigo', 'nombre', 'estado')
+    list_display = ('codigo', 'nombre', 'detalle', 'cantidad_total', 'estado')
     list_filter = ('estado',)
-    search_fields = ('codigo', 'nombre')
+    search_fields = ('codigo', 'nombre', 'detalle')
 
 
 @admin.register(Prestamo)
 class PrestamoAdmin(admin.ModelAdmin):
-    list_display = ('equipo', 'jugador', 'fecha', 'devuelto')
+    list_display = ('equipo', 'jugador', 'cantidad', 'fecha', 'fecha_limite', 'devuelto')
     search_fields = ('equipo__codigo', 'jugador__nombre_completo')
 
 

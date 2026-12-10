@@ -1,0 +1,101 @@
+{% extends 'seguimiento/base.html' %}
+{% load static %}
+
+{% block content %}
+  <div class="page-header">
+    <div>
+      <h1>{{ titulo }}</h1>
+      {% if ayuda %}
+        <p class="muted">{{ ayuda }}</p>
+      {% endif %}
+    </div>
+  </div>
+
+  <form class="card edit routine-bulk-form" method="post">
+    {% csrf_token %}
+
+    {% if form.non_field_errors %}
+      {{ form.non_field_errors }}
+    {% endif %}
+
+    <fieldset class="routine-picker">
+      <legend>Deportistas destinatarios</legend>
+      {% if form.jugadores.errors %}
+        {{ form.jugadores.errors }}
+      {% endif %}
+
+      <div class="routine-picker-tools">
+        <div class="quick-actions">
+          <button type="button" class="button-secondary button-sm" data-pick-all>Todos</button>
+          {% for code, label in categorias %}
+            <button type="button" class="button-secondary button-sm" data-pick-cat="{{ code }}">{{ label }}</button>
+          {% endfor %}
+          <button type="button" class="button-secondary button-sm" data-pick-none>Limpiar</button>
+        </div>
+
+        {% if recent_sessions %}
+          <label class="routine-session-loader">
+            Cargar asistentes de una sesión realizada
+            <select data-pick-session aria-label="Cargar asistentes de sesión">
+              <option value="">— Elegir sesión para marcar presentes y atrasados —</option>
+              {% for s in recent_sessions %}
+                <option value="{{ s.pk }}">
+                  {{ s.fecha|date:"d/m/Y" }}{% if s.hora %} {{ s.hora|time:"H:i" }}{% endif %} · {{ s.get_categoria_display|default:"General" }}{% if s.objetivo %} · {{ s.objetivo|truncatechars:38 }}{% endif %}
+                </option>
+              {% endfor %}
+            </select>
+          </label>
+        {% endif %}
+
+        <p class="muted routine-picker-status" role="status" data-pick-count>
+          {{ selected_ids|length }} deportista{% if selected_ids|length != 1 %}s{% endif %} seleccionado{% if selected_ids|length != 1 %}s{% endif %}.
+        </p>
+      </div>
+
+      {% if all_players %}
+        <div class="player-check-grid" data-player-check-grid>
+          {% for p in all_players %}
+            <label class="player-check-item" data-cat="{{ p.categoria }}">
+              <input
+                type="checkbox"
+                name="jugadores"
+                value="{{ p.pk }}"
+                data-player-checkbox
+                data-cat="{{ p.categoria }}"
+                {% if p.pk in selected_ids %}checked{% endif %}
+              >
+              <span class="player-check-text">
+                <strong>{{ p.nombre_completo }}</strong>
+                <small>{{ p.get_categoria_display }}</small>
+              </span>
+            </label>
+          {% endfor %}
+        </div>
+      {% else %}
+        <p class="muted">Aún no hay deportistas registrados en el plantel. <a href="{% url 'agregar_jugador' %}">Agregar jugador</a>.</p>
+      {% endif %}
+    </fieldset>
+
+    {% for field in form %}
+      {% if field.name != 'jugadores' %}
+        <p>
+          {{ field.label_tag }}
+          {{ field }}
+          {% if field.help_text %}<span class="helptext">{{ field.help_text }}</span>{% endif %}
+          {{ field.errors }}
+        </p>
+      {% endif %}
+    {% endfor %}
+
+    <div class="form-actions">
+      <button type="submit">Asignar rutina</button>
+      <a class="button button-secondary" href="{{ cancel_url|default:'/' }}">Cancelar</a>
+    </div>
+  </form>
+
+  {{ session_attendees|json_script:"routine-sessions-data" }}
+{% endblock %}
+
+{% block scripts %}
+  <script src="{% static 'seguimiento/js/routine-form.js' %}" defer></script>
+{% endblock %}

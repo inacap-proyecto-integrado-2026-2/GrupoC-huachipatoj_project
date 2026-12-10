@@ -1,5 +1,5 @@
 <div class="card table-wrap">
-  <table>
+  <table class="responsive-table">
     <thead>
       <tr>
         <th>Entrenamiento</th>
@@ -15,16 +15,16 @@
     <tbody>
       {% for e in evaluaciones %}
         <tr>
-          <td>
+          <td data-label="Entrenamiento">
             <strong>{{ e.clase.fecha }}</strong> · #{{ e.clase_id }}<br>
             <small>{{ e.clase.get_estado_display }}</small>
           </td>
-          <td><span class="badge badge-{{ e.asistencia }}">{{ e.get_asistencia_display }}</span></td>
-          <td>{{ e.nota_frenado|default:'—' }}</td>
-          <td>{{ e.nota_pase|default:'—' }}</td>
-          <td>{{ e.nota_tiro|default:'—' }}</td>
+          <td data-label="Asistencia"><span class="badge badge-{{ e.asistencia }}">{{ e.get_asistencia_display }}</span></td>
+          <td data-label="Frenado">{{ e.nota_frenado|default:'—' }}</td>
+          <td data-label="Pase">{{ e.nota_pase|default:'—' }}</td>
+          <td data-label="Tiro">{{ e.nota_tiro|default:'—' }}</td>
           {% if user.is_staff %}
-            <td>
+            <td data-label="Observación privada">
               {{ e.observacion_privada|default:'Sin observación'|linebreaksbr }}<br>
               <a href="{% url 'observacion' e.pk %}">Editar</a>
             </td>

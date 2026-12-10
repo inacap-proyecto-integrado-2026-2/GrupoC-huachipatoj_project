@@ -121,6 +121,90 @@ class HardeningTests(TestCase):
         self.assertContains(resp, 'demo.eliminado')
         self.assertContains(resp, 'Sistema')
 
+    def test_inventory_stock_detail_concurrent_loans_and_overdue_alert(self):
+        from datetime import timedelta
+        from .models import Equipo, Prestamo
+        p2 = Jugador.objects.create(
+            rut='11.111.112-K', nombre_completo='Segundo Jugador', categoria='ESC',
+            fecha_nacimiento=date(2000, 5, 1), contacto_emergencia='999',
+        )
+        res = self.client.post('/inventario/nuevo/', {
+            'codigo': 'PEL-10', 'nombre': 'Pelotas oficiales',
+            'detalle': 'Color rojo · Marca Reno', 'cantidad_total': 10, 'estado': 'bueno',
+        })
+        self.assertEqual(res.status_code, 302)
+        eq = Equipo.objects.get(codigo='PEL-10')
+        self.assertEqual(eq.cantidad_total, 10)
+        self.assertEqual(eq.detalle, 'Color rojo · Marca Reno')
+
+        yesterday = (timezone.localdate() - timedelta(days=1)).isoformat()
+        tomorrow = (timezone.localdate() + timedelta(days=1)).isoformat()
+        url_loan = f'/inventario/{eq.pk}/prestar/'
+        self.assertEqual(self.client.post(url_loan, {'jugador': self.player.pk, 'cantidad': 4, 'fecha_limite': yesterday}).status_code, 302)
+        self.assertEqual(self.client.post(url_loan, {'jugador': p2.pk, 'cantidad': 6, 'fecha_limite': tomorrow}).status_code, 302)
+        self.assertEqual(eq.cantidad_disponible, 0)
+        # Stock agotado rechaza préstamo adicional
+        self.assertEqual(self.client.post(url_loan, {'jugador': p2.pk, 'cantidad': 1}).status_code, 200)
+        self.assertEqual(Prestamo.objects.filter(equipo=eq, devuelto__isnull=True).count(), 2)
+        # No permite bajar stock total debajo de las unidades prestadas
+        self.assertEqual(self.client.post(f'/inventario/{eq.pk}/editar/', {
+            'codigo': 'PEL-10', 'nombre': 'Pelotas oficiales',
+            'detalle': 'Color rojo', 'cantidad_total': 5, 'estado': 'bueno',
+        }).status_code, 200)
+
+        inv_resp = self.client.get('/inventario/')
+        self.assertContains(inv_resp, 'Devoluciones vencidas (1)')
+        self.assertContains(inv_resp, 'Color rojo · Marca Reno')
+        self.assertContains(inv_resp, '0 / 10 disponibles')
+        self.assertEqual(self.client.get('/inventario/?vencidos=1').context['result_count'], 1)
+        dash_resp = self.client.get('/')
+        self.assertContains(dash_resp, 'kpi-card-danger')
+        self.assertContains(dash_resp, '1 vencido')
+
+        # Devolver solo el préstamo vencido libera sus 4 unidades
+        overdue_loan = Prestamo.objects.get(equipo=eq, jugador=self.player)
+        self.assertEqual(self.client.post(f'/prestamos/{overdue_loan.pk}/devolver/').status_code, 302)
+        self.assertEqual(eq.cantidad_disponible, 4)
+        self.assertEqual(self.client.get('/inventario/?vencidos=1').context['result_count'], 0)
+
+    def test_group_routine_assignment_multiple_players_and_session_attendees(self):
+        from .models import Evaluacion, Rutina
+        p2 = Jugador.objects.create(
+            rut='11.111.112-K', nombre_completo='Jugadora Escuelita', categoria='ESC',
+            fecha_nacimiento=date(2016, 4, 10), contacto_emergencia='999',
+        )
+        Evaluacion.objects.create(jugador=self.player, clase=self.session, asistencia='P')
+        Evaluacion.objects.create(jugador=p2, clase=self.session, asistencia='T')
+        get_resp = self.client.get('/rutinas/nueva/')
+        self.assertEqual(get_resp.status_code, 200)
+        self.assertContains(get_resp, 'routine-sessions-data')
+
+        # Sin deportistas seleccionados muestra error
+        bad = self.client.post('/rutinas/nueva/', {
+            'titulo': 'Sin destinatario', 'objetivo': 'Test', 'ejercicios': '3x10', 'fecha': '2026-12-10',
+        })
+        self.assertEqual(bad.status_code, 200)
+        self.assertEqual(Rutina.objects.count(), 0)
+
+        # Asignación grupal simultánea a 2 jugadores
+        ok = self.client.post('/rutinas/nueva/', {
+            'jugadores': [self.player.pk, p2.pk],
+            'titulo': 'Circuito grupal de frenado',
+            'objetivo': 'Mejorar frenado lateral',
+            'ejercicios': '3 series x 6 frenados por lado',
+            'fecha': '2026-12-10',
+        })
+        self.assertEqual(ok.status_code, 302)
+        self.assertEqual(Rutina.objects.filter(titulo='Circuito grupal de frenado').count(), 2)
+
+    def test_authenticated_html_sets_no_store_cache_headers(self):
+        for url in ['/', '/inventario/', '/rutinas/']:
+            resp = self.client.get(url)
+            self.assertEqual(resp.status_code, 200)
+            cc = resp.get('Cache-Control', '')
+            self.assertIn('no-store', cc)
+            self.assertIn('no-cache', cc)
+
 
 class SQLiteWALTests(SimpleTestCase):
     def test_file_connection_wal_and_normal(self):

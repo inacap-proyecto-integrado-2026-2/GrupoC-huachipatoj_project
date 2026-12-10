@@ -4,6 +4,7 @@ import hashlib
 import ipaddress
 import json
 import secrets
+from collections import defaultdict
 from datetime import timedelta
 from functools import wraps
 from django import forms
@@ -12,7 +13,8 @@ from django.contrib.auth.decorators import login_required
 from django.contrib.auth.models import User
 from django.core.exceptions import PermissionDenied
 from django.db import transaction, IntegrityError
-from django.db.models import Count, Q, Prefetch
+from django.db.models import Count, Q, Prefetch, Sum
+from django.db.models.functions import Coalesce
 from django.http import JsonResponse, FileResponse, HttpResponse
 from django.shortcuts import render, redirect, get_object_or_404
 from django.templatetags.static import static
@@ -357,15 +359,24 @@ def home(request):
         pending_auth_count = 0
         pending_auths = []
 
-    active_loans_qs = Prestamo.objects.filter(devuelto__isnull=True).select_related('equipo', 'jugador').order_by('-fecha')
-    active_loans_count = active_loans_qs.count()
+    active_loans_qs = Prestamo.objects.filter(devuelto__isnull=True).select_related('equipo', 'jugador').order_by('fecha_limite', '-fecha')
+    loan_agg = active_loans_qs.aggregate(
+        count=Count('id'),
+        unidades=Coalesce(Sum('cantidad'), 0),
+        vencidos=Count('id', filter=Q(fecha_limite__lt=today)),
+    )
+    active_loans_count = loan_agg['count']
+    active_units_count = loan_agg['unidades']
+    overdue_loans_count = loan_agg['vencidos']
     active_loans = list(active_loans_qs[:5]) if active_loans_count else []
 
     eq_counts = Equipo.objects.aggregate(
         total=Count('id'),
+        total_unidades=Coalesce(Sum('cantidad_total'), 0),
         reparacion=Count('id', filter=Q(estado='reparacion')),
     )
     total_equipos = eq_counts['total']
+    total_unidades = eq_counts['total_unidades']
     equipos_reparacion = eq_counts['reparacion']
     pending_routines_count = Rutina.objects.filter(completada=False).count()
 
@@ -417,7 +428,10 @@ def home(request):
             'pending_total': pending_docs_count + pending_auth_count,
             'active_loans': active_loans,
             'active_loans_count': active_loans_count,
+            'active_units_count': active_units_count,
+            'overdue_loans_count': overdue_loans_count,
             'total_equipos': total_equipos,
+            'total_unidades': total_unidades,
             'equipos_reparacion': equipos_reparacion,
             'pending_routines_count': pending_routines_count,
             'attendance_stats': attendance_stats,
@@ -809,29 +823,110 @@ def document_review(request, pk):
     return redirect('justificativos')
 
 
+class EquipmentForm(forms.ModelForm):
+    cantidad_total = forms.IntegerField(
+        min_value=1,
+        max_value=9999,
+        required=False,
+        initial=1,
+        label='Cantidad total (stock)',
+        help_text='Unidades disponibles en el club (ej: 10 pelotas o 8 patines talla 25).',
+    )
+
+    class Meta:
+        model = Equipo
+        fields = ['codigo', 'nombre', 'detalle', 'cantidad_total', 'estado']
+        labels = {
+            'codigo': 'Código identificador',
+            'nombre': 'Nombre del implemento',
+            'detalle': 'Detalle (talla, marca o color)',
+            'estado': 'Estado de conservación',
+        }
+        widgets = {
+            'codigo': forms.TextInput(attrs={'placeholder': 'Ej: PEL-ROJA, PAT-25'}),
+            'nombre': forms.TextInput(attrs={'placeholder': 'Ej: Pelotas de hockey, Patines Escuelita'}),
+            'detalle': forms.TextInput(attrs={'placeholder': 'Ej: Talla 25 · Rojas · Marca Reno (opcional)'}),
+        }
+
+    def clean_cantidad_total(self):
+        qty = self.cleaned_data.get('cantidad_total')
+        if qty is None:
+            qty = self.instance.cantidad_total if self.instance and self.instance.pk else 1
+        if self.instance and self.instance.pk:
+            prestadas = self.instance.cantidad_prestada
+            if qty < prestadas:
+                raise forms.ValidationError(
+                    f'No puedes bajar el stock total a {qty} porque actualmente hay {prestadas} unidad(es) prestada(s).'
+                )
+        return qty
+
+
+class LoanForm(forms.ModelForm):
+    cantidad = forms.IntegerField(
+        min_value=1,
+        required=False,
+        initial=1,
+        label='Cantidad a prestar',
+    )
+    fecha_limite = forms.DateField(
+        required=False,
+        label='Fecha límite de devolución (opcional)',
+        help_text='Si no se devuelve antes de esta fecha, aparecerá una alerta roja en inventario y panel.',
+        widget=forms.DateInput(attrs={'type': 'date'}, format='%Y-%m-%d'),
+    )
+
+    class Meta:
+        model = Prestamo
+        fields = ['jugador', 'cantidad', 'fecha_limite']
+        labels = {'jugador': 'Deportista responsable'}
+
+    def __init__(self, *args, max_disponible=1, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.max_disponible = max_disponible
+        self.fields['jugador'].queryset = Jugador.objects.order_by('nombre_completo')
+        self.fields['cantidad'].widget = forms.NumberInput(attrs={'min': 1, 'max': max(1, max_disponible)})
+        self.fields['cantidad'].help_text = f'Unidades disponibles actualmente: {max_disponible}.'
+
+    def clean_cantidad(self):
+        qty = self.cleaned_data.get('cantidad')
+        return 1 if qty is None else qty
+
+
 @coach
 def inventory(request):
     q = request.GET.get('q', '').strip()
     pendientes = request.GET.get('pendientes', '').strip()
-    active = {p.equipo_id: p for p in Prestamo.objects.filter(devuelto__isnull=True).select_related('jugador')}
+    vencidos = request.GET.get('vencidos', '').strip()
+    active_by_eq = defaultdict(list)
+    overdue_loans = []
+    for p in Prestamo.objects.filter(devuelto__isnull=True).select_related('jugador', 'equipo').order_by('fecha_limite', '-fecha'):
+        active_by_eq[p.equipo_id].append(p)
+        if p.vencido:
+            overdue_loans.append(p)
     equipments = Equipo.objects.order_by('codigo')
     equipments, filters = apply_filters(request, equipments, 'inventory')
     rows = []
     q_low = q.lower()
     for e in equipments:
-        p = active.get(e.pk)
-        if pendientes and not p:
+        loans_list = active_by_eq.get(e.pk, [])
+        e._cantidad_prestada = sum(p.cantidad for p in loans_list)
+        has_overdue = any(p.vencido for p in loans_list)
+        if pendientes and not loans_list:
+            continue
+        if vencidos and not has_overdue:
             continue
         if q_low:
-            haystack = f'{e.codigo} {e.nombre} {p.jugador.nombre_completo if p else ""}'.lower()
+            borrowers = ' '.join(p.jugador.nombre_completo for p in loans_list)
+            haystack = f'{e.codigo} {e.nombre} {e.detalle} {borrowers}'.lower()
             if q_low not in haystack:
                 continue
-        rows.append((e, p))
-    prestamos_qs = Prestamo.objects.filter(equipo_id__in=[e.pk for e, _ in rows]).select_related('jugador', 'equipo').order_by('-fecha')
+        rows.append((e, loans_list, has_overdue))
+    prestamos_qs = Prestamo.objects.filter(equipo_id__in=[e.pk for e, _, _ in rows]).select_related('jugador', 'equipo').order_by('-fecha')
     if q:
         prestamos_qs = prestamos_qs.filter(
             Q(equipo__codigo__icontains=q)
             | Q(equipo__nombre__icontains=q)
+            | Q(equipo__detalle__icontains=q)
             | Q(jugador__nombre_completo__icontains=q)
         )
     return render(
@@ -842,27 +937,31 @@ def inventory(request):
             'result_count': len(rows),
             'filas': rows,
             'prestamos': prestamos_qs[:100],
+            'overdue_loans': overdue_loans,
+            'overdue_count': len(overdue_loans),
             'q': q,
             'pendientes': pendientes,
+            'vencidos': vencidos,
         },
     )
 
 
 @coach_titular
 def equipment_edit(request, pk=None):
-    Form = forms.modelform_factory(Equipo, fields=['codigo', 'nombre', 'estado'])
-    form = Form(request.POST or None, instance=get_object_or_404(Equipo, pk=pk) if pk else None)
+    instance = get_object_or_404(Equipo, pk=pk) if pk else None
+    form = EquipmentForm(request.POST or None, instance=instance)
     if request.method == 'POST' and form.is_valid():
         obj = form.save()
-        log(request, f'Guardó equipo {obj.pk}')
-        messages.success(request, f'Equipo {obj.codigo} guardado correctamente.')
+        log(request, f'Guardó equipo {obj.pk} ({obj.codigo}, stock={obj.cantidad_total})')
+        messages.success(request, f'Equipo {obj.codigo} guardado correctamente (stock: {obj.cantidad_total}).')
         return redirect('inventario')
     return render(
         request,
         'seguimiento/form.html',
         {
             'form': form,
-            'titulo': 'Equipamiento del club',
+            'titulo': 'Editar equipamiento' if instance else 'Agregar equipamiento',
+            'ayuda': 'Indica el código, nombre, detalle opcional (talla, marca o color) y cuántas unidades tiene el club.',
             'cancel_url': reverse('inventario'),
         },
     )
@@ -871,28 +970,46 @@ def equipment_edit(request, pk=None):
 @coach
 def loan(request, pk):
     equipment = get_object_or_404(Equipo, pk=pk)
-    Form = forms.modelform_factory(Prestamo, fields=['jugador'])
-    form = Form(request.POST or None)
+    disponible = equipment.cantidad_disponible
+    form = LoanForm(request.POST or None, max_disponible=disponible)
     if request.method == 'POST' and form.is_valid():
         if equipment.estado == 'reparacion':
             form.add_error(None, 'Este equipo está en reparación.')
         else:
-            try:
-                with transaction.atomic():
+            qty = form.cleaned_data['cantidad']
+            with transaction.atomic():
+                locked = Equipo.objects.select_for_update().get(pk=pk)
+                prestadas = (
+                    Prestamo.objects.filter(equipo=locked, devuelto__isnull=True).aggregate(total=Sum('cantidad'))['total']
+                    or 0
+                )
+                disp_real = max(0, locked.cantidad_total - prestadas)
+                if locked.estado == 'reparacion':
+                    form.add_error(None, 'Este equipo está en reparación.')
+                elif disp_real <= 0:
+                    form.add_error(None, 'Este equipo no tiene stock disponible actualmente.')
+                elif qty > disp_real:
+                    form.add_error('cantidad', f'Solo quedan {disp_real} unidad(es) disponible(s) para prestar.')
+                else:
                     p = form.save(commit=False)
-                    p.equipo = equipment
+                    p.equipo = locked
+                    p.cantidad = qty
                     p.save()
-                    log(request, f'Prestó equipo {pk} al jugador {p.jugador_id}')
-                messages.success(request, f'Préstamo de {equipment.nombre} registrado para {p.jugador.nombre_completo}.')
-                return redirect('inventario')
-            except IntegrityError:
-                form.add_error(None, 'Este equipo ya tiene un préstamo pendiente.')
+                    plazo_txt = f', límite {p.fecha_limite.isoformat()}' if p.fecha_limite else ''
+                    log(request, f'Prestó {qty}u equipo {pk} al jugador {p.jugador_id}{plazo_txt}')
+                    messages.success(
+                        request,
+                        f'Préstamo de {qty} × {locked.nombre} registrado para {p.jugador.nombre_completo}.',
+                    )
+                    return redirect('inventario')
+    detalle_txt = f' · {equipment.detalle}' if equipment.detalle else ''
     return render(
         request,
         'seguimiento/form.html',
         {
             'form': form,
             'titulo': f'Prestar {equipment}',
+            'ayuda': f'Disponibles: {disponible} de {equipment.cantidad_total} unidad(es){detalle_txt}.',
             'cancel_url': reverse('inventario'),
         },
     )
@@ -944,26 +1061,134 @@ def routines(request):
     )
 
 
+class RoutineBulkForm(forms.ModelForm):
+    jugadores = forms.ModelMultipleChoiceField(
+        queryset=Jugador.objects.order_by('nombre_completo'),
+        required=False,
+        widget=forms.CheckboxSelectMultiple,
+        label='Deportistas destinatarios',
+    )
+
+    class Meta:
+        model = Rutina
+        fields = ['titulo', 'objetivo', 'ejercicios', 'fecha', 'completada', 'observaciones']
+        labels = {
+            'titulo': 'Título de la rutina',
+            'objetivo': 'Objetivo principal',
+            'ejercicios': 'Ejercicios y series',
+            'fecha': 'Fecha sugerida',
+            'completada': 'Marcar como completada',
+            'observaciones': 'Observaciones iniciales (opcional)',
+        }
+        widgets = {
+            'fecha': forms.DateInput(attrs={'type': 'date'}, format='%Y-%m-%d'),
+            'titulo': forms.TextInput(attrs={'placeholder': 'Ej: Control de bocha y frenado'}),
+            'objetivo': forms.TextInput(attrs={'placeholder': 'Ej: Mejorar equilibrio en giros y pase corto'}),
+        }
+
+    def clean(self):
+        cleaned = super().clean()
+        selected = list(cleaned.get('jugadores') or [])
+        if not selected:
+            single_id = (self.data.get('jugador') or '').strip()
+            if single_id.isascii() and single_id.isdecimal():
+                single_player = Jugador.objects.filter(pk=int(single_id)).first()
+                if single_player:
+                    selected = [single_player]
+        if not selected:
+            self.add_error('jugadores', 'Selecciona al menos un deportista para asignar esta rutina.')
+        cleaned['jugadores_resueltos'] = selected
+        return cleaned
+
+
 @coach
 def routine_edit(request, pk=None):
-    Form = forms.modelform_factory(
-        Rutina,
-        fields=['jugador', 'titulo', 'objetivo', 'ejercicios', 'fecha', 'completada', 'observaciones'],
-        widgets={'fecha': forms.DateInput(attrs={'type': 'date'}, format='%Y-%m-%d')},
+    if pk is not None:
+        Form = forms.modelform_factory(
+            Rutina,
+            fields=['jugador', 'titulo', 'objetivo', 'ejercicios', 'fecha', 'completada', 'observaciones'],
+            widgets={'fecha': forms.DateInput(attrs={'type': 'date'}, format='%Y-%m-%d')},
+        )
+        form = Form(request.POST or None, instance=get_object_or_404(Rutina, pk=pk))
+        if request.method == 'POST' and form.is_valid():
+            obj = form.save()
+            log(request, f'Guardó rutina {obj.pk}')
+            messages.success(request, f'Rutina "{obj.titulo}" guardada correctamente.')
+            return redirect('rutinas')
+        return render(
+            request,
+            'seguimiento/form.html',
+            {
+                'form': form,
+                'titulo': 'Editar rutina',
+                'cancel_url': reverse('rutinas'),
+            },
+        )
+
+    preselected = []
+    pre_id = request.GET.get('jugador', '').strip()
+    if pre_id.isascii() and pre_id.isdecimal():
+        preselected = [int(pre_id)]
+    form = RoutineBulkForm(
+        request.POST or None,
+        initial={'fecha': timezone.localdate(), 'jugadores': preselected},
     )
-    form = Form(request.POST or None, instance=get_object_or_404(Rutina, pk=pk) if pk else None, initial={'fecha': timezone.localdate()})
     if request.method == 'POST' and form.is_valid():
-        obj = form.save()
-        log(request, f'Guardó rutina {obj.pk}')
-        messages.success(request, f'Rutina "{obj.titulo}" guardada correctamente.')
+        players_target = form.cleaned_data['jugadores_resueltos']
+        base_data = {
+            'titulo': form.cleaned_data['titulo'],
+            'objetivo': form.cleaned_data['objetivo'],
+            'ejercicios': form.cleaned_data['ejercicios'],
+            'fecha': form.cleaned_data['fecha'],
+            'completada': form.cleaned_data['completada'],
+            'observaciones': form.cleaned_data['observaciones'],
+        }
+        with transaction.atomic():
+            created = [Rutina.objects.create(jugador=p, **base_data) for p in players_target]
+            if len(created) == 1:
+                log(request, f'Guardó rutina {created[0].pk}')
+                messages.success(request, f'Rutina "{created[0].titulo}" guardada correctamente para {created[0].jugador.nombre_completo}.')
+            else:
+                log(request, f'Asignó rutina grupal "{base_data["titulo"]}" a {len(created)} deportistas')
+                messages.success(request, f'Rutina "{base_data["titulo"]}" asignada correctamente a {len(created)} deportistas.')
         return redirect('rutinas')
+
+    all_players = list(Jugador.objects.order_by('categoria', 'nombre_completo'))
+    recent_sessions = list(
+        ClaseEntrenamiento.objects.filter(estado='realizada').order_by('-fecha', '-id')[:12]
+    )
+    attendees_by_session = defaultdict(list)
+    if recent_sessions:
+        for ses_id, jug_id in Evaluacion.objects.filter(
+            clase_id__in=[s.pk for s in recent_sessions],
+            asistencia__in=['P', 'T'],
+        ).values_list('clase_id', 'jugador_id'):
+            attendees_by_session[str(ses_id)].append(jug_id)
+
+    selected_ids = set()
+    if request.method == 'POST':
+        for raw in request.POST.getlist('jugadores'):
+            if raw.isascii() and raw.isdecimal():
+                selected_ids.add(int(raw))
+        single_raw = (request.POST.get('jugador') or '').strip()
+        if not selected_ids and single_raw.isascii() and single_raw.isdecimal():
+            selected_ids.add(int(single_raw))
+    else:
+        selected_ids.update(preselected)
+
     return render(
         request,
-        'seguimiento/form.html',
+        'seguimiento/routine_form.html',
         {
             'form': form,
-            'titulo': 'Rutina individual',
+            'titulo': 'Asignar rutina (individual o grupal)',
+            'ayuda': 'Puedes asignar la misma rutina a varios jugadores a la vez, marcar toda una categoría o cargar automáticamente a quienes asistieron a una sesión.',
             'cancel_url': reverse('rutinas'),
+            'all_players': all_players,
+            'selected_ids': selected_ids,
+            'categorias': Jugador.CATEGORIAS,
+            'recent_sessions': recent_sessions,
+            'session_attendees': dict(attendees_by_session),
         },
     )
 

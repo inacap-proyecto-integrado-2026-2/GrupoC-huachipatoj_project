@@ -29,7 +29,7 @@
   </div>
 
   <div class="card table-wrap">
-    <table>
+    <table class="responsive-table">
       <thead>
         <tr>
           <th>Usuario</th>
@@ -41,24 +41,24 @@
       <tbody>
         {% for u in staff_users %}
           <tr>
-            <td>
+            <td data-label="Usuario">
               <strong>{{ u.username }}</strong>
               {% if u.is_superuser %}<span class="badge badge-info">Superusuario</span>{% endif %}<br>
               <small>{{ u.first_name|default:'Sin nombre visible' }}</small>
             </td>
-            <td>
+            <td data-label="Rol asignado">
               <span class="badge {% if u.rol_actual == 'Administrador' %}badge-info{% elif u.rol_actual == 'Asistente' %}badge-warning{% else %}badge-success{% endif %}">
                 {{ u.rol_actual }}
               </span>
             </td>
-            <td>
+            <td data-label="Estado">
               {% if u.is_active %}
                 <span class="badge badge-success">Activa</span>
               {% else %}
                 <span class="badge badge-danger">Desactivada</span>
               {% endif %}
             </td>
-            <td>
+            <td data-label="Gestión de rol y acceso">
               <div class="quick-actions">
                 {% if not u.is_superuser %}
                   <form class="inline-actions" method="post" action="{% url 'gestionar_equipo_tecnico' u.pk %}">
@@ -102,25 +102,25 @@
       </tbody>
     </table>
   </div>
+  <h2>Cuentas de deportistas y apoderados</h2>
+  <p class="muted">Puedes desactivar, restablecer clave o eliminar cuentas de portal. Eliminar retira el acceso y conserva la ficha e historial deportivo.</p>
   <div class="card table-wrap">
-    <h2>Cuentas de deportistas y apoderados</h2>
-    <p>Puedes desactivar, restablecer clave o eliminar cuentas de portal. Eliminar retira el acceso y conserva la ficha e historial deportivo.</p>
-    <table>
+    <table class="responsive-table">
       <thead><tr><th>Usuario</th><th>Nombre</th><th>Tipo</th><th>Estado</th><th>Gestión de acceso</th></tr></thead>
       <tbody>
         {% for account in student_accounts %}
           <tr>
-            <td><strong>{{ account.username }}</strong></td>
-            <td>{{ account.first_name|default:'Sin nombre' }}</td>
-            <td><span class="badge {% if account.tipo_portal == 'Apoderado' %}badge-info{% else %}badge-success{% endif %}">{{ account.tipo_portal }}</span></td>
-            <td>
+            <td data-label="Usuario"><strong>{{ account.username }}</strong></td>
+            <td data-label="Nombre">{{ account.first_name|default:'Sin nombre' }}</td>
+            <td data-label="Tipo"><span class="badge {% if account.tipo_portal == 'Apoderado' %}badge-info{% else %}badge-success{% endif %}">{{ account.tipo_portal }}</span></td>
+            <td data-label="Estado">
               {% if account.is_active %}
                 <span class="badge badge-success">Activa</span>
               {% else %}
                 <span class="badge badge-danger">Desactivada</span>
               {% endif %}
             </td>
-            <td>
+            <td data-label="Gestión de acceso">
               {% if not account.is_superuser and account.pk != user.pk %}
                 <div class="quick-actions">
                   <form class="inline" method="post" action="{% url 'gestionar_equipo_tecnico' account.pk %}" data-confirm="¿Seguro que deseas {% if account.is_active %}desactivar{% else %}reactivar{% endif %} la cuenta {{ account.username }}?">

@@ -4,25 +4,40 @@
   <div class="page-header">
     <div>
       <h1>Inventario del club</h1>
-      <p class="muted">Control de equipamiento, préstamos y devoluciones.</p>
+      <p class="muted">Control de stock, detalles, préstamos con plazo y devoluciones.</p>
     </div>
     <div class="quick-actions">
       {% if nav_can_sensitive %}
         <a class="button" href="{% url 'nuevo_equipo' %}">+ Agregar equipo</a>
       {% endif %}
       <a class="button button-secondary" href="?pendientes=1{% if q %}&q={{ q|urlencode }}{% endif %}">Devoluciones pendientes</a>
+      {% if overdue_count %}
+        <a class="button button-danger-outline" href="?vencidos=1{% if q %}&q={{ q|urlencode }}{% endif %}">Vencidos ({{ overdue_count }})</a>
+      {% endif %}
       <a class="button button-secondary" href="{% url 'inventario' %}">Ver todos</a>
     </div>
   </div>
+
+  {% if overdue_count %}
+    <div class="notice notice-error" role="alert">
+      <strong>Devoluciones vencidas ({{ overdue_count }}):</strong>
+      {% for op in overdue_loans|slice:":5" %}
+        {{ op.jugador.nombre_completo }} — {{ op.cantidad }} × {{ op.equipo.nombre }} (venció el {{ op.fecha_limite|date:"d/m/Y" }}, {{ op.dias_atraso }} día{% if op.dias_atraso != 1 %}s{% endif %} de atraso){% if not forloop.last %}; {% endif %}
+      {% endfor %}
+    </div>
+  {% endif %}
 
   <div class="card">
     <form class="toolbar" method="get">
       <label>
         Buscar equipo o jugador
-        <input name="q" value="{{ q }}" placeholder="Código, equipo o deportista" aria-label="Buscar en inventario">
+        <input name="q" value="{{ q }}" placeholder="Código, equipo, detalle o deportista" aria-label="Buscar en inventario">
       </label>
       {% if pendientes %}
         <input type="hidden" name="pendientes" value="1">
+      {% endif %}
+      {% if vencidos %}
+        <input type="hidden" name="vencidos" value="1">
       {% endif %}
       {{ filters.as_p }}
       <p role="status">{{ result_count }} resultados{% if result_count == 0 %}: no hay coincidencias{% endif %}.</p>
@@ -32,55 +47,87 @@
   </div>
 
   <div class="card table-wrap">
-    <table>
+    <table class="responsive-table">
       <thead>
         <tr>
           <th>Equipo</th>
+          <th>Stock</th>
           <th>Conservación</th>
-          <th>Asignación</th>
+          <th>Préstamos activos</th>
           <th>Acciones</th>
         </tr>
       </thead>
       <tbody>
-        {% for e, p in filas %}
-          <tr>
-            <td>
+        {% for e, loans_list, has_overdue in filas %}
+          <tr class="{% if has_overdue %}row-overdue{% endif %}">
+            <td data-label="Equipo">
               <strong>{{ e.nombre }}</strong><br>
-              <small>{{ e.codigo }}</small>
+              <small>{{ e.codigo }}{% if e.detalle %} · {{ e.detalle }}{% endif %}</small>
             </td>
-            <td><span class="badge badge-{{ e.estado }}">{{ e.get_estado_display }}</span></td>
-            <td>
-              {% if p %}
-                <span class="badge badge-info">{{ p.jugador.nombre_completo }}</span><br>
-                <small>Prestado hace {{ p.fecha|timesince }}</small>
-              {% else %}
-                <span class="muted">Disponible</span>
+            <td data-label="Stock">
+              <span class="badge {% if e.cantidad_disponible == 0 %}badge-danger{% elif e.cantidad_prestada > 0 %}badge-warning{% else %}badge-success{% endif %}">
+                {{ e.cantidad_disponible }} / {{ e.cantidad_total }} disponibles
+              </span>
+              {% if e.cantidad_prestada %}
+                <br><small>{{ e.cantidad_prestada }} prestada{% if e.cantidad_prestada != 1 %}s{% endif %}</small>
               {% endif %}
             </td>
-            <td>
+            <td data-label="Conservación">
+              <span class="badge badge-{{ e.estado }}">{{ e.get_estado_display }}</span>
+            </td>
+            <td data-label="Préstamos activos">
+              {% if loans_list %}
+                <div class="loan-stack">
+                  {% for p in loans_list %}
+                    <div class="loan-chip {% if p.vencido %}loan-chip-overdue{% endif %}">
+                      <div class="loan-chip-info">
+                        <span class="badge {% if p.vencido %}badge-danger{% else %}badge-info{% endif %}">
+                          {{ p.jugador.nombre_completo }}{% if p.cantidad > 1 or e.cantidad_total > 1 %} · {{ p.cantidad }} u.{% endif %}
+                        </span>
+                        <small>
+                          Prestado hace {{ p.fecha|timesince }}
+                          {% if p.fecha_limite %}
+                            · Límite: <strong>{{ p.fecha_limite|date:"d/m/Y" }}</strong>
+                          {% endif %}
+                        </small>
+                        {% if p.vencido %}
+                          <span class="badge badge-danger">Atrasado {{ p.dias_atraso }} día{% if p.dias_atraso != 1 %}s{% endif %}</span>
+                        {% endif %}
+                      </div>
+                      <form class="inline-actions" method="post" action="{% url 'devolver' p.pk %}" data-confirm="¿Registrar devolución de {{ p.cantidad }} × {{ e.nombre }} ({{ p.jugador.nombre_completo }})?">
+                        {% csrf_token %}
+                        <select name="estado_equipo" class="inline-select" aria-label="Estado del equipo al devolver">
+                          <option value="bueno" {% if e.estado == 'bueno' %}selected{% endif %}>Bueno</option>
+                          <option value="desgastado" {% if e.estado == 'desgastado' %}selected{% endif %}>Desgastado</option>
+                          <option value="reparacion" {% if e.estado == 'reparacion' %}selected{% endif %}>En reparación</option>
+                        </select>
+                        <button type="submit" class="button-sm button-success">Registrar devolución</button>
+                      </form>
+                    </div>
+                  {% endfor %}
+                </div>
+              {% else %}
+                <span class="muted">Sin préstamos activos</span>
+              {% endif %}
+            </td>
+            <td data-label="Acciones">
               <div class="quick-actions">
                 {% if nav_can_sensitive %}
                   <a class="button button-secondary button-sm" href="{% url 'editar_equipo' e.pk %}">Editar</a>
                 {% endif %}
-                {% if p %}
-                  <form class="inline-actions" method="post" action="{% url 'devolver' p.pk %}" data-confirm="¿Registrar devolución de {{ e.nombre }} ({{ e.codigo }})?">
-                    {% csrf_token %}
-                    <select name="estado_equipo" class="inline-select" aria-label="Estado del equipo al devolver">
-                      <option value="bueno" {% if e.estado == 'bueno' %}selected{% endif %}>Bueno</option>
-                      <option value="desgastado" {% if e.estado == 'desgastado' %}selected{% endif %}>Desgastado</option>
-                      <option value="reparacion" {% if e.estado == 'reparacion' %}selected{% endif %}>En reparación</option>
-                    </select>
-                    <button type="submit" class="button-sm button-success">Registrar devolución</button>
-                  </form>
-                {% elif e.estado != 'reparacion' %}
+                {% if e.estado != 'reparacion' and e.cantidad_disponible > 0 %}
                   <a class="button button-sm" href="{% url 'prestar' e.pk %}">Prestar</a>
+                {% elif e.estado == 'reparacion' %}
+                  <span class="muted"><small>En reparación</small></span>
+                {% else %}
+                  <span class="muted"><small>Sin stock libre</small></span>
                 {% endif %}
               </div>
             </td>
           </tr>
         {% empty %}
           <tr>
-            <td colspan="4" class="empty">No hay equipos para este filtro.</td>
+            <td colspan="5" class="empty">No hay equipos para este filtro.</td>
           </tr>
         {% endfor %}
       </tbody>
@@ -89,24 +136,36 @@
 
   <h2>Historial de préstamos</h2>
   <div class="card table-wrap">
-    <table>
+    <table class="responsive-table">
       <thead>
         <tr>
           <th>Equipo</th>
           <th>Jugador</th>
-          <th>Préstamo</th>
+          <th>Cantidad</th>
+          <th>Préstamo y plazo</th>
           <th>Devolución</th>
         </tr>
       </thead>
       <tbody>
         {% for p in prestamos %}
-          <tr>
-            <td>{{ p.equipo }}</td>
-            <td>{{ p.jugador.nombre_completo }}</td>
-            <td>{{ p.fecha|date:"d/m/Y H:i" }}</td>
-            <td>
+          <tr class="{% if p.vencido %}row-overdue{% endif %}">
+            <td data-label="Equipo">
+              <strong>{{ p.equipo }}</strong>
+              {% if p.equipo.detalle %}<br><small>{{ p.equipo.detalle }}</small>{% endif %}
+            </td>
+            <td data-label="Jugador">{{ p.jugador.nombre_completo }}</td>
+            <td data-label="Cantidad">{{ p.cantidad }}</td>
+            <td data-label="Préstamo y plazo">
+              {{ p.fecha|date:"d/m/Y H:i" }}
+              {% if p.fecha_limite %}
+                <br><small>Límite: <strong>{{ p.fecha_limite|date:"d/m/Y" }}</strong></small>
+              {% endif %}
+            </td>
+            <td data-label="Devolución">
               {% if p.devuelto %}
                 {{ p.devuelto|date:"d/m/Y H:i" }}
+              {% elif p.vencido %}
+                <span class="badge badge-danger">Vencido ({{ p.dias_atraso }} día{% if p.dias_atraso != 1 %}s{% endif %} atraso)</span>
               {% else %}
                 <span class="badge badge-warning">Pendiente ({{ p.fecha|timesince }})</span>
               {% endif %}
@@ -114,7 +173,7 @@
           </tr>
         {% empty %}
           <tr>
-            <td colspan="4" class="empty">Aún no hay préstamos.</td>
+            <td colspan="5" class="empty">Aún no hay préstamos.</td>
           </tr>
         {% endfor %}
       </tbody>

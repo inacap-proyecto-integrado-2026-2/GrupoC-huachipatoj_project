@@ -38,7 +38,7 @@
   </div>
 
   <div class="card table-wrap">
-    <table>
+    <table class="responsive-table">
       <thead>
         <tr>
           <th>Jugador</th>
@@ -51,12 +51,12 @@
       <tbody>
         {% for p in jugadores %}
           <tr data-plantel-row>
-            <td>
+            <td data-label="Jugador">
               <strong>{{ p.nombre_completo }}</strong><br>
               <small>{{ p.rut }}</small><br><span class="badge {% if p.activo %}badge-success{% else %}badge-warning{% endif %}">{% if p.activo %}Habilitado para participar{% else %}Pendiente de autorización{% endif %}</span>
             </td>
-            <td><span class="badge">{{ p.get_categoria_display }}</span></td>
-            <td>
+            <td data-label="Categoría"><span class="badge">{{ p.get_categoria_display }}</span></td>
+            <td data-label="Estado documental y portal">
               <div class="badge-group">
                 {% if nav_can_sensitive %}
                   {% if p.es_menor %}
@@ -79,13 +79,13 @@
                 {% endif %}
               </div>
             </td>
-            <td>
+            <td data-label="Contacto de emergencia">
               {{ p.contacto_emergencia }}
               {% if nav_can_sensitive and p.es_menor %}
                 <br><small>{{ p.apoderado_nombre|default:"Sin apoderado registrado" }}{% if p.apoderado_telefono %} · {{ p.apoderado_telefono }}{% endif %}</small>
               {% endif %}
             </td>
-            <td>
+            <td data-label="Acciones">
               <div class="quick-actions">
                 <a class="button button-secondary button-sm" href="{% url 'historial' p.pk %}">Ver evolución</a>
                 {% if nav_can_sensitive and p.es_menor and not p.activo %}

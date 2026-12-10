@@ -1,5 +1,7 @@
 from django import forms
 from django.contrib.auth.models import User
+from django.db.models import F, Q, Sum
+from django.db.models.functions import Coalesce
 from django.utils import timezone
 from .models import Jugador
 
@@ -29,7 +31,7 @@ def apply_filters(request, qs, kind):
         choice('cuenta', 'Cuenta de acceso', [('activa', 'Activa'), ('desactivada', 'Desactivada'), ('sin', 'Sin cuenta')])
     if kind == 'inventory':
         choice('condicion', 'Estado del equipo', [('bueno', 'Bueno'), ('desgastado', 'Desgastado'), ('reparacion', 'En reparación')])
-        choice('disponibilidad', 'Disponibilidad', [('libre', 'Libre'), ('prestado', 'Prestado')])
+        choice('disponibilidad', 'Disponibilidad', [('libre', 'Con stock disponible'), ('prestado', 'Con préstamo activo'), ('vencido', 'Devolución vencida')])
     if kind == 'calendar':
         choice('estado', 'Estado', [('programada', 'Programada'), ('realizada', 'Realizada'), ('cancelada', 'Cancelada')])
     if not form.is_valid():
@@ -49,8 +51,14 @@ def apply_filters(request, qs, kind):
         qs = qs.exclude(**lookup) if d['cuenta'] == 'sin' else qs.filter(**lookup)
     if d.get('condicion'): qs = qs.filter(estado=d['condicion'])
     if d.get('disponibilidad'):
-        from .models import Prestamo
-        lookup = {'pk__in': Prestamo.objects.filter(devuelto__isnull=True).values('equipo_id')}
-        qs = qs.filter(**lookup) if d['disponibilidad'] == 'prestado' else qs.exclude(**lookup)
+        qs = qs.annotate(
+            _prestado_activo=Coalesce(Sum('prestamo__cantidad', filter=Q(prestamo__devuelto__isnull=True)), 0)
+        )
+        if d['disponibilidad'] == 'prestado':
+            qs = qs.filter(_prestado_activo__gt=0)
+        elif d['disponibilidad'] == 'vencido':
+            qs = qs.filter(prestamo__devuelto__isnull=True, prestamo__fecha_limite__lt=timezone.localdate()).distinct()
+        else:
+            qs = qs.filter(_prestado_activo__lt=F('cantidad_total'))
     if kind == 'calendar' and d.get('estado'): qs = qs.filter(estado=d['estado'])
     return qs, form

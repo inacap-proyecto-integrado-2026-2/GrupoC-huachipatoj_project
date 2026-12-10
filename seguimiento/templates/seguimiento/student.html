@@ -104,12 +104,16 @@
         {% if prestamos_activos %}
           <div class="item-list">
             {% for pr in prestamos_activos %}
-              <div class="item-row">
+              <div class="item-row {% if pr.vencido %}item-row-overdue{% endif %}">
                 <div>
-                  <span class="item-title">{{ pr.equipo.nombre }} <small>({{ pr.equipo.codigo }})</small></span>
-                  <small>Prestado el {{ pr.fecha|date:"d/m/Y" }} · Estado equipo: {{ pr.equipo.get_estado_display }}</small>
+                  <span class="item-title">{{ pr.equipo.nombre }} <small>({{ pr.equipo.codigo }}{% if pr.cantidad > 1 %} · {{ pr.cantidad }} u.{% endif %})</small></span>
+                  <small>Prestado el {{ pr.fecha|date:"d/m/Y" }}{% if pr.fecha_limite %} · devolver hasta {{ pr.fecha_limite|date:"d/m/Y" }}{% endif %} · Estado: {{ pr.equipo.get_estado_display }}</small>
                 </div>
-                <span class="badge badge-info">Activo</span>
+                {% if pr.vencido %}
+                  <span class="badge badge-danger">Vencido</span>
+                {% else %}
+                  <span class="badge badge-info">Activo</span>
+                {% endif %}
               </div>
             {% endfor %}
           </div>
@@ -140,7 +144,7 @@
   {% if justificativos %}
     <h2>{% if player and not can_complete_routines %}Justificativos enviados{% else %}Mis justificativos enviados{% endif %}</h2>
     <div class="card table-wrap">
-      <table>
+      <table class="responsive-table">
         <thead>
           <tr>
             <th>Entrenamiento</th>
@@ -151,9 +155,9 @@
         <tbody>
           {% for j in justificativos %}
             <tr>
-              <td>{{ j.evaluacion.clase.fecha }} · sesión #{{ j.evaluacion.clase_id }}</td>
-              <td>{{ j.motivo }}</td>
-              <td>
+              <td data-label="Entrenamiento">{{ j.evaluacion.clase.fecha }} · sesión #{{ j.evaluacion.clase_id }}</td>
+              <td data-label="Motivo">{{ j.motivo }}</td>
+              <td data-label="Estado y observación">
                 <span class="badge badge-{{ j.estado }}">{{ j.get_estado_display }}</span>
                 {% if j.observacion_revision %}
                   <br><small>{{ j.observacion_revision }}</small>

@@ -1,6 +1,7 @@
 import uuid
 from django.db import models
 from django.conf import settings
+from django.utils import timezone
 from .models import Jugador, Evaluacion
 
 
@@ -28,7 +29,31 @@ class Justificativo(models.Model):
 class Equipo(models.Model):
     codigo = models.CharField(max_length=40, unique=True)
     nombre = models.CharField(max_length=100)
-    estado = models.CharField(max_length=20, choices=[('bueno', 'Bueno'), ('desgastado', 'Desgastado'), ('reparacion', 'En reparación')], default='bueno')
+    detalle = models.CharField(
+        max_length=160,
+        blank=True,
+        default='',
+        help_text='Talla, marca, color u observación breve (ej: Talla 25 · Rojas).',
+    )
+    cantidad_total = models.PositiveIntegerField(
+        default=1,
+        help_text='Stock total disponible en el club para este implemento.',
+    )
+    estado = models.CharField(
+        max_length=20,
+        choices=[('bueno', 'Bueno'), ('desgastado', 'Desgastado'), ('reparacion', 'En reparación')],
+        default='bueno',
+    )
+
+    @property
+    def cantidad_prestada(self):
+        if hasattr(self, '_cantidad_prestada'):
+            return self._cantidad_prestada
+        return self.prestamo_set.filter(devuelto__isnull=True).aggregate(total=models.Sum('cantidad'))['total'] or 0
+
+    @property
+    def cantidad_disponible(self):
+        return max(0, self.cantidad_total - self.cantidad_prestada)
 
     def __str__(self):
         return f'{self.codigo} · {self.nombre}'
@@ -37,11 +62,20 @@ class Equipo(models.Model):
 class Prestamo(models.Model):
     equipo = models.ForeignKey(Equipo, on_delete=models.PROTECT)
     jugador = models.ForeignKey(Jugador, on_delete=models.PROTECT)
+    cantidad = models.PositiveIntegerField(default=1)
     fecha = models.DateTimeField(auto_now_add=True)
+    fecha_limite = models.DateField(null=True, blank=True)
     devuelto = models.DateTimeField(null=True, blank=True)
 
-    class Meta:
-        constraints = [models.UniqueConstraint(fields=['equipo'], condition=models.Q(devuelto__isnull=True), name='un_prestamo_activo')]
+    @property
+    def vencido(self):
+        return bool(self.devuelto is None and self.fecha_limite and self.fecha_limite < timezone.localdate())
+
+    @property
+    def dias_atraso(self):
+        if not self.vencido:
+            return 0
+        return (timezone.localdate() - self.fecha_limite).days
 
 
 class Rutina(models.Model):

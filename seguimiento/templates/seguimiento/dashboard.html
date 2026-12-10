@@ -54,15 +54,15 @@
       </a>
     {% endif %}
 
-    <a class="kpi-card" href="{% url 'inventario' %}?pendientes=1">
+    <a class="kpi-card {% if overdue_loans_count %}kpi-card-danger{% endif %}" href="{% url 'inventario' %}{% if overdue_loans_count %}?vencidos=1{% else %}?pendientes=1{% endif %}">
       <div class="kpi-top">
         <span class="kpi-label">Equipamiento en préstamo</span>
         <span class="kpi-icon" aria-hidden="true">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/></svg>
         </span>
       </div>
-      <div class="kpi-value">{{ active_loans_count }} <small class="muted">de {{ total_equipos }}</small></div>
-      <div class="kpi-meta">{{ equipos_reparacion }} en reparación · {{ pending_routines_count }} rutinas activas</div>
+      <div class="kpi-value">{{ active_units_count }} <small class="muted">de {{ total_unidades }} u.</small></div>
+      <div class="kpi-meta">{% if overdue_loans_count %}<strong class="text-danger">{{ overdue_loans_count }} vencido{% if overdue_loans_count != 1 %}s{% endif %}</strong> · {% endif %}{{ equipos_reparacion }} en reparación · {{ pending_routines_count }} rutinas activas</div>
     </a>
   </section>
 
@@ -204,12 +204,16 @@
         {% if active_loans %}
           <div class="item-list">
             {% for p in active_loans %}
-              <div class="item-row">
+              <div class="item-row {% if p.vencido %}item-row-overdue{% endif %}">
                 <div>
-                  <span class="item-title">{{ p.equipo.nombre }} <small>({{ p.equipo.codigo }})</small></span>
-                  <small>{{ p.jugador.nombre_completo }} · desde {{ p.fecha|date:"d/m/Y" }}</small>
+                  <span class="item-title">{{ p.equipo.nombre }} <small>({{ p.equipo.codigo }}{% if p.cantidad > 1 %} · {{ p.cantidad }} u.{% endif %})</small></span>
+                  <small>{{ p.jugador.nombre_completo }} · desde {{ p.fecha|date:"d/m/Y" }}{% if p.fecha_limite %} · límite {{ p.fecha_limite|date:"d/m/Y" }}{% endif %}</small>
                 </div>
-                <span class="badge badge-info">Prestado</span>
+                {% if p.vencido %}
+                  <span class="badge badge-danger">Vencido</span>
+                {% else %}
+                  <span class="badge badge-info">Prestado</span>
+                {% endif %}
               </div>
             {% endfor %}
           </div>
