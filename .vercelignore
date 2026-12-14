@@ -8,3 +8,5 @@ staticfiles/
 .git/
 .env
 datos_backup.json
+docs/*.pdf
+docs/*.docx

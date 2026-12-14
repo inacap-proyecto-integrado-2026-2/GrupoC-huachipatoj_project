@@ -2,6 +2,11 @@
 
 **Sitio en producción (Vercel):** <https://huachipato-cdh.vercel.app/>
 
+> 📄 **Informe Final de Cierre y Traspaso Técnico (Continuación E2):**
+> - **Ver informe en línea (PDF):** [`docs/Informe_Final_CD_Huachipato.pdf`](docs/Informe_Final_CD_Huachipato.pdf)
+> - **Descarga directa PDF:** [Descargar `Informe_Final_CD_Huachipato.pdf`](https://github.com/inacap-proyecto-integrado-2026-2/GrupoC-huachipatoj_project/raw/main/docs/Informe_Final_CD_Huachipato.pdf)
+> - **Descarga directa Word editable (`.docx`):** [Descargar `Informe_Final_CD_Huachipato.docx`](https://github.com/inacap-proyecto-integrado-2026-2/GrupoC-huachipatoj_project/raw/main/docs/Informe_Final_CD_Huachipato.docx)
+
 Aplicación web responsiva e instalable (PWA) desarrollada para el cuerpo técnico y deportistas de la **Rama de Hockey en Patines del Club Deportivo Huachipato** (Proyecto Integrado TIHI43 · INACAP).
 
 Permite registrar asistencia y calificaciones técnicas en tiempo real desde la pista, programar entrenamientos semanales, controlar equipamiento en préstamo, resguardar justificativos/autorizaciones bajo criterios de protección de datos personales y generar reportes mensuales en PDF y CSV.
@@ -112,7 +117,7 @@ Al desplegar cambios que incluyan nuevas migraciones de modelos, aplica `manage.
 ## Documentación adicional del repositorio
 
 - [`LEEME.md`](LEEME.md) — Guía operativa completa de módulos y ejecución local.
-- [`PRUEBAS_AUTOMATIZADAS.md`](PRUEBAS_AUTOMATIZADAS.md) — Alcance y límites del ejecutor aislado `PROBAR.cmd` (81 tests).
+- [`PRUEBAS_AUTOMATIZADAS.md`](PRUEBAS_AUTOMATIZADAS.md) — Alcance y límites del ejecutor aislado `PROBAR.cmd` (86 tests).
 - [`SEGURIDAD_SECRET_KEY.md`](SEGURIDAD_SECRET_KEY.md) — Requisitos y gestión segura de `SECRET_KEY` en Vercel y desarrollo local.
 - [`ALCANCE_ACTUAL.md`](ALCANCE_ACTUAL.md) — Alcance funcional vigente y límites declarados del proyecto.
 - [`COMPARTIR.md`](COMPARTIR.md) — Instrucciones para compartir en local o desplegar en Vercel + Supabase.
@@ -128,6 +133,7 @@ Justificativos: categoría y fechas de carga o clase. Autorizaciones: categoría
 
 ### Evidencias de entrega
 
+- [**Informe Final de Cierre y Traspaso Técnico (PDF — ver en GitHub)**](docs/Informe_Final_CD_Huachipato.pdf) · [Descargar PDF](https://github.com/inacap-proyecto-integrado-2026-2/GrupoC-huachipatoj_project/raw/main/docs/Informe_Final_CD_Huachipato.pdf) · [Descargar DOCX editable](https://github.com/inacap-proyecto-integrado-2026-2/GrupoC-huachipatoj_project/raw/main/docs/Informe_Final_CD_Huachipato.docx).
 - [Plan de pruebas: 15 casos con resultados locales y evidencia](docs/plan-pruebas.md).
 - [Evidencia de pruebas de control de acceso (RBAC, Anti-IDOR y CSRF)](docs/pruebas-control-acceso.md).
 - [Validación de resultados, análisis de discrepancias y recomendaciones de mejora](docs/validacion-discrepancias-recomendaciones.md).
